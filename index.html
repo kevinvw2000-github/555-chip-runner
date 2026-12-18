@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Inside the 555 — Chip Runner</title>
+<style>
+  :root{--c:#4bd37b}
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:"Segoe UI",system-ui,Arial,sans-serif;color:#fff;user-select:none}
+  #game{position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+  #hud{position:fixed;inset:0;pointer-events:none}
+  #sign{position:absolute;top:14px;left:50%;transform:translateX(-50%);min-width:340px;max-width:70vw;text-align:center;
+        background:#0b6a3a;border:3px solid #fff;border-radius:12px;padding:8px 22px 9px;box-shadow:0 0 0 3px #0b6a3a,0 6px 24px #000a, inset 0 0 0 2px var(--c);transition:box-shadow .3s}
+  #sign .t{font-weight:800;font-size:22px;letter-spacing:.06em;text-transform:uppercase;text-shadow:0 2px 0 #0007}
+  #sign .s{font-size:14px;color:#ffeba8;margin-top:2px;letter-spacing:.03em}
+  #sign.out{background:#134a94;box-shadow:0 0 0 3px #134a94,0 6px 24px #000a, inset 0 0 0 2px var(--c)}
+  #desc{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);width:min(760px,92vw);background:#000b;border:1px solid #fff3;border-left:5px solid var(--c);
+        border-radius:8px;padding:9px 14px;font-size:14px;line-height:1.4;color:#e8eef5}
+  #where{position:absolute;top:14px;left:14px;font-size:13px;letter-spacing:.12em;font-weight:700;background:#000a;border:1px solid #fff3;border-radius:8px;padding:6px 10px}
+  #where b{color:var(--c)}
+  #mini{position:absolute;top:14px;right:14px;border:2px solid #fff4;border-radius:6px;background:#000a;image-rendering:pixelated}
+  #compass{position:absolute;top:56px;left:14px;font-size:13px;background:#000a;border:1px solid #fff3;border-radius:8px;padding:5px 10px;color:#cfd8e3}
+  #help{position:absolute;left:14px;bottom:86px;font-size:12px;line-height:1.55;background:#000a;border:1px solid #fff2;border-radius:8px;padding:8px 11px;color:#cfd8e3;max-width:260px}
+  #help kbd{background:#223;border:1px solid #556;border-bottom-width:2px;border-radius:4px;padding:0 5px;font-size:11px;color:#fff}
+  #toast{position:absolute;top:36%;left:50%;transform:translate(-50%,-50%);font-size:30px;font-weight:800;letter-spacing:.08em;text-align:center;
+         text-shadow:0 0 18px var(--c),0 3px 0 #000;opacity:0;transition:opacity .5s}
+  #toast small{display:block;font-size:15px;font-weight:600;letter-spacing:.05em;color:#ffeba8;margin-top:4px}
+  #start{position:fixed;inset:0;background:radial-gradient(ellipse at center,#102018f2,#04080bfa);display:flex;align-items:center;justify-content:center;z-index:5;cursor:pointer}
+  #start .box{max-width:720px;padding:30px 38px;border:2px solid #4bd37b;border-radius:16px;background:#050b0ecc;box-shadow:0 0 60px #4bd37b44}
+  #start h1{margin:0 0 4px;font-size:34px;letter-spacing:.05em;color:#4bd37b}
+  #start h2{margin:0 0 16px;font-size:16px;font-weight:500;color:#9fb3c8}
+  #start p{margin:8px 0;line-height:1.5;color:#dde6ee;font-size:15px}
+  #start table{border-collapse:collapse;margin:10px 0;font-size:13px;color:#cfd8e3}
+  #start td{padding:2px 14px 2px 0}
+  #start .go{margin-top:18px;font-weight:800;font-size:18px;color:#0b1;animation:p 1.2s infinite alternate}
+  @keyframes p{to{opacity:.35}}
+  kbd{background:#223;border:1px solid #556;border-bottom-width:2px;border-radius:4px;padding:0 6px;font-size:12px;color:#fff}
+
+  /* ---------- touch controls ---------- */
+  #touch{position:fixed;inset:0;pointer-events:none;display:none;z-index:3}
+  body.touch #touch{display:block}
+  #joy{position:absolute;left:22px;bottom:26px;width:130px;height:130px;border-radius:50%;background:#ffffff14;border:2px solid #ffffff44;pointer-events:auto;touch-action:none}
+  #knob{position:absolute;left:35px;top:35px;width:60px;height:60px;border-radius:50%;background:#4bd37bbb;border:2px solid #fff8}
+  #look{position:absolute;right:0;top:90px;bottom:0;width:55%;pointer-events:auto;touch-action:none}
+  #tbtns{position:absolute;right:12px;bottom:18px;display:flex;flex-direction:column;gap:8px;align-items:flex-end;pointer-events:auto}
+  #tbtns button,#pinrow button{font:700 14px "Segoe UI",Arial;color:#fff;background:#0c1a12cc;border:2px solid #4bd37b;border-radius:10px;padding:9px 13px;touch-action:manipulation}
+  #tbtns button:active,#pinrow button:active{background:#4bd37b55}
+  #pinrow{display:none;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:230px}
+  #pinrow.on{display:flex}
+  #pinrow button{padding:8px 0;width:44px}
+  @media (pointer:coarse),(max-width:700px){
+    #help,#compass,#where{display:none!important}
+    #sign{top:8px;min-width:0;max-width:62vw;padding:5px 12px 6px}
+    #sign .t{font-size:15px}#sign .s{font-size:11px}
+    #mini{top:8px;right:8px;width:112px;height:auto}
+    #desc{top:64px;bottom:auto;width:62vw;left:8px;transform:none;font-size:11px;padding:6px 9px;line-height:1.3}
+    #toast{font-size:20px}
+    #start .box{margin:12px;padding:18px 20px}#start h1{font-size:24px}#start p{font-size:13px}
+  }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+  <div id="where"></div>
+  <div id="compass"></div>
+  <div id="sign"><div class="t" id="sT"></div><div class="s" id="sS"></div></div>
+  <canvas id="mini"></canvas>
+  <div id="help">
+    <kbd>↑</kbd><kbd>↓</kbd> walk &nbsp; <kbd>←</kbd><kbd>→</kbd> turn<br>
+    <kbd>Shift</kbd> run &nbsp; <kbd>A</kbd><kbd>D</kbd> sidestep<br>
+    <kbd>1</kbd>–<kbd>8</kbd> jump outside that pin's door<br>
+    <kbd>M</kbd> map &nbsp; <kbd>H</kbd> hide this &nbsp; click = mouse look
+  </div>
+  <div id="desc"></div>
+  <div id="toast"></div>
+</div>
+<div id="touch">
+  <div id="look"></div>
+  <div id="joy"><div id="knob"></div></div>
+  <div id="tbtns">
+    <div id="pinrow"></div>
+    <button id="bPins">PINS</button><button id="bMap">MAP</button><button id="bRun">RUN</button>
+  </div>
+</div>
+<div id="start"><div class="box">
+  <h1>INSIDE THE 555</h1>
+  <h2>A first-person run through an NE555 timer, DIP-8 package</h2>
+  <p>You are shrunk to the size of an electron. The layout below the plastic is the real <b>NE555 block diagram</b>: three 5&nbsp;kΩ resistors in series, two comparators, an SR flip-flop, a discharge transistor, a reset stage and a totem-pole output. Read the hanging road signs to see where you are.</p>
+  <table>
+    <tr><td><b>1 GND</b></td><td><b>2 TRIG</b></td><td><b>3 OUT</b></td><td><b>4 RESET</b></td></tr>
+    <tr><td><b>8 VCC</b></td><td><b>7 DISCH</b></td><td><b>6 THRES</b></td><td><b>5 CTRL</b></td></tr>
+  </table>
+  <p>The gold gates in the black plastic wall are the <b>pins</b>. Walk up to one and it slides open — go in, go out. You start outside the chip, facing pin 1.</p>
+  <p><kbd>↑</kbd> <kbd>↓</kbd> walk &nbsp; <kbd>←</kbd> <kbd>→</kbd> turn &nbsp; <kbd>Shift</kbd> run &nbsp; <kbd>M</kbd> map &nbsp; <kbd>1</kbd>–<kbd>8</kbd> jump to a pin</p>
+  <div class="go">▶ press any key or click to start</div>
+</div></div>
+
+<script>
+(()=>{
+'use strict';
+/* ====================================================================
+   CONSTANTS / HELPERS
+==================================================================== */
+const W=800,H=450, MW=60, MH=44;
+const FOV=0.66, focal=W/(2*FOV);
+const $=id=>document.getElementById(id);
+const cv=$('game'); cv.width=W; cv.height=H;
+const ctx=cv.getContext('2d');
+const img=ctx.createImageData(W,H);
+const buf=new Uint32Array(img.data.buffer);
+const hex=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+function mkCanvas(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return c}
+function canvasTex(w,h,draw,noise){
+  const c=mkCanvas(w,h),g=c.getContext('2d');
+  draw(g,w,h);
+  const id=g.getImageData(0,0,w,h);
+  if(noise){const d=id.data;let s=1337;
+    for(let i=0;i<d.length;i+=4){s=(s*1103515245+12345)&0x7fffffff;const n=(((s>>16)&31)-16)*noise*.5;
+      d[i]=clamp(d[i]+n,0,255);d[i+1]=clamp(d[i+1]+n,0,255);d[i+2]=clamp(d[i+2]+n,0,255);}}
+  return {w,h,d:new Uint32Array(id.data.buffer)};
+}
+function rr(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()}
+
+/* ====================================================================
+   ZONES — every named region of the chip (colour-coded by signal)
+   [key, sign title, subtitle, description, colour, wall glyph]
+==================================================================== */
+const ZD=[
+['PCB','OUTSIDE · THE PCB','Circuit board around the chip','You are outside the NE555 package. The black epoxy wall is the chip body. Each gold gate is one of the 8 pins — walk into one to go inside.','#2fbf5c','PCB'],
+['PIN1','PIN 1 · GND','Ground, 0 V','Ground reference. Every voltage in the chip is measured from here. The bottom of the resistor divider (R3) and the transistor emitters return to this pin.','#4f8cff','1'],
+['PIN2','PIN 2 · TRIGGER','Starts the timing cycle','When this pin drops below 1/3 Vcc, the lower comparator SETs the flip-flop: output goes HIGH and the discharge transistor switches off.','#ff9a3c','2'],
+['PIN3','PIN 3 · OUTPUT','Totem-pole output','The output pin. Swings from near 0 V to about Vcc and can source or sink roughly 200 mA.','#36e0d0','3'],
+['PIN4','PIN 4 · RESET','Active-low override','Pull below about 0.7 V and the output is forced LOW whatever pins 2 and 6 are doing. Tie to Vcc when unused.','#ff5fa8','4'],
+['PIN5','PIN 5 · CONTROL VOLTAGE','Taps the 2/3 Vcc node','Goes to the 2/3 Vcc reference of the upper comparator. Normally decoupled with ~10 nF to ground; drive it to change the threshold.','#b6e84a','5'],
+['PIN6','PIN 6 · THRESHOLD','Ends the timing cycle','When this pin rises above 2/3 Vcc the upper comparator RESETs the flip-flop: output goes LOW and pin 7 starts discharging the capacitor.','#b57bff','6'],
+['PIN7','PIN 7 · DISCHARGE','Open collector to ground','Wired to the collector of an NPN transistor. While the output is LOW the transistor is ON and dumps the timing capacitor to ground.','#ffd23f','7'],
+['PIN8','PIN 8 · VCC','Supply, +4.5 V to +16 V','Positive supply. It feeds the top of the three-resistor divider, both comparators, the flip-flop and the output stage.','#ff4d4d','8'],
+['R1','R1 · 5 kΩ','Top divider resistor','Vcc → R1 → the 2/3 Vcc node. Three equal 5 kΩ resistors in series give the 555 its name.','#c9a36a','5kΩ'],
+['R2','R2 · 5 kΩ','Middle divider resistor','Sits between the 2/3 Vcc node and the 1/3 Vcc node.','#c9a36a','5kΩ'],
+['R3','R3 · 5 kΩ','Bottom divider resistor','Between the 1/3 Vcc node and ground (pin 1). Together R1+R2+R3 draw only a small constant current.','#c9a36a','5kΩ'],
+['NODE23','2/3 Vcc NODE','R1 / R2 junction','Reference voltage for the UPPER (threshold) comparator. A branch also runs down to pin 5.','#ff8f8f','2/3'],
+['NODE13','1/3 Vcc NODE','R2 / R3 junction','Reference voltage for the LOWER (trigger) comparator.','#7fb2ff','1/3'],
+['REF23','2/3 Vcc REFERENCE BUS','Feeds comparator 1 and pin 5','This line carries 2/3 of the supply voltage down to the upper comparator and out to pin 5 (control voltage).','#ff8f8f','2/3'],
+['CMPT','COMPARATOR 1 · UPPER','Threshold: pin 6 vs 2/3 Vcc','A differential amplifier used as a comparator. Its output goes HIGH when pin 6 climbs above 2/3 Vcc, and it drives the flip-flop RESET input.','#b57bff','CMP'],
+['CMPR','COMPARATOR 2 · LOWER','Trigger: pin 2 vs 1/3 Vcc','Output goes HIGH when pin 2 falls below 1/3 Vcc. That pulse drives the flip-flop SET input.','#ff9a3c','CMP'],
+['FF','SR FLIP-FLOP','The 555’s one-bit memory','Set by the lower comparator, reset by the upper comparator (or pin 4). It remembers whether the output should be HIGH or LOW.','#4bd37b','SR'],
+['OUTS','OUTPUT STAGE','Totem-pole driver → pin 3','A pair of transistors, one pulling the pin up to Vcc, one pulling it down to ground, driven by the flip-flop.','#36e0d0','OUT'],
+['DISCH','DISCHARGE TRANSISTOR','NPN: pin 7 → ground','Turned ON when the flip-flop output is LOW. It shorts pin 7 to ground so the external timing capacitor can discharge.','#ffd23f','NPN'],
+['RSTQ','RESET STAGE','Pin 4 override','A small transistor stage that overrides the flip-flop and forces the output LOW when pin 4 goes low.','#ff5fa8','RST'],
+['TRS','TRACE · SET INPUT','Lower comparator → flip-flop S','Metal trace carrying the trigger comparator’s output to the flip-flop SET input.','#aab6c6','S'],
+['TRR','TRACE · RESET INPUT','Upper comparator → flip-flop R','Metal trace carrying the threshold comparator’s output to the flip-flop RESET input.','#aab6c6','R'],
+['TRQ','TRACE · Q → OUTPUT','Flip-flop → totem pole','Carries the flip-flop state to the output stage.','#aab6c6','Q'],
+['TRQB','TRACE · Q̅ → TRANSISTOR BASE','Flip-flop → discharge','Carries the inverted flip-flop state to the base of the discharge transistor. Output LOW = transistor ON.','#aab6c6','Q̅'],
+['TRRS','TRACE · RESET → FLIP-FLOP','Reset stage → flip-flop','Carries the pin 4 reset signal to the flip-flop.','#aab6c6','RST'],
+['VIA','VIA · METAL CROSSOVER','This trace passes OVER the bus','Chips are built in layers. This trace crosses the 2/3 Vcc bus on another metal layer, so they do not short together.','#e6edf5','VIA'],
+['VIA2','VIA · METAL CROSSOVER','Reset trace crosses the bus','Another layer crossing: the threshold comparator output travels across the reference bus on its way to the flip-flop.','#e6edf5','VIA'],
+['CTRLT','PIN 5 → 2/3 Vcc BUS','Control voltage trace','This trace connects pin 5 to the 2/3 Vcc reference bus.','#b6e84a','5'],
+];
+const zones=[null], Z={};
+ZD.forEach((d,i)=>{Z[d[0]]=i+1;zones.push({key:d[0],name:d[1],sub:d[2],desc:d[3],col:d[4],glyph:d[5],rgb:hex(d[4])})});
+
+/* ====================================================================
+   MAP — carved from solid.  zoneMap: 0 = solid, otherwise zone id
+==================================================================== */
+const zoneMap=new Uint8Array(MW*MH), kind=new Uint8Array(MW*MH), doorId=new Int16Array(MW*MH).fill(-1);
+function rect(x0,y0,x1,y1,z){for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)zoneMap[y*MW+x]=z}
+rect(1,1,58,42,Z.PCB);                           // the board
+for(let y=4;y<=38;y++)for(let x=10;x<=50;x++){zoneMap[y*MW+x]=0;kind[y*MW+x]=1}   // plastic body
+for(let x=0;x<MW;x++){kind[x]=2;kind[(MH-1)*MW+x]=2}
+for(let y=0;y<MH;y++){kind[y*MW]=2;kind[y*MW+MW-1]=2}
+// pin pads
+rect(11,8,13,10,Z.PIN1); rect(11,16,14,18,Z.PIN2); rect(11,24,14,26,Z.PIN3); rect(11,32,14,34,Z.PIN4);
+rect(46,8,49,10,Z.PIN8); rect(46,16,49,18,Z.PIN7); rect(46,24,49,26,Z.PIN6); rect(46,32,49,34,Z.PIN5);
+// resistor divider  (VCC … GND along the top)
+rect(14,8,21,10,Z.R3);  rect(22,8,25,10,Z.NODE13); rect(26,8,33,10,Z.R2);
+rect(34,8,37,10,Z.NODE23); rect(38,8,45,10,Z.R1);
+rect(22,11,24,13,Z.NODE13);                       // 1/3 branch → lower comparator
+rect(35,11,37,34,Z.REF23);                        // 2/3 reference bus
+// blocks
+rect(14,14,24,20,Z.CMPR);                         // lower comparator (trigger)
+rect(39,21,45,28,Z.CMPT); rect(38,22,38,24,Z.CMPT); // upper comparator (threshold)
+rect(27,23,33,30,Z.FF);                           // flip-flop
+rect(14,23,24,29,Z.OUTS);                         // output stage
+rect(39,12,45,18,Z.DISCH);                        // discharge transistor
+rect(15,32,22,35,Z.RSTQ);                         // reset stage
+// traces
+rect(25,17,29,19,Z.TRS); rect(27,20,29,22,Z.TRS);
+rect(31,15,33,22,Z.TRQB); rect(34,15,38,17,Z.TRQB); rect(35,15,37,17,Z.VIA);
+rect(25,24,26,26,Z.TRQ);
+rect(23,32,30,34,Z.TRRS); rect(28,31,30,31,Z.TRRS);
+rect(34,26,34,28,Z.TRR); rect(35,26,37,28,Z.VIA2); rect(38,26,38,28,Z.TRR);
+rect(38,32,45,34,Z.CTRLT);
+// pin doors
+const PINS=[
+ {n:1,key:'PIN1',x:10,y:9, side:'L',name:'GND'},  {n:2,key:'PIN2',x:10,y:17,side:'L',name:'TRIG'},
+ {n:3,key:'PIN3',x:10,y:25,side:'L',name:'OUT'},  {n:4,key:'PIN4',x:10,y:33,side:'L',name:'RESET'},
+ {n:5,key:'PIN5',x:50,y:33,side:'R',name:'CTRL'}, {n:6,key:'PIN6',x:50,y:25,side:'R',name:'THRES'},
+ {n:7,key:'PIN7',x:50,y:17,side:'R',name:'DISCH'},{n:8,key:'PIN8',x:50,y:9, side:'R',name:'VCC'}];
+const groups=[], doors=[];
+PINS.forEach(p=>{
+  const g={pin:p,open:0,cx:p.x+.5,cy:p.y+.5};groups.push(g);
+  for(let d=-1;d<=1;d++){
+    const idx=(p.y+d)*MW+p.x; zoneMap[idx]=Z[p.key];
+    const center=d===0;
+    doors.push({g,idx,tex:null,center}); doorId[idx]=doors.length-1;
+  }
+});
+
+/* ====================================================================
+   TEXTURES
+==================================================================== */
+const FONT="'Segoe UI Symbol','Segoe UI',Arial,sans-serif";
+function makeWallTex(z){
+  const [r,g,b]=z.rgb;
+  const c3=(m,a=1)=>`rgba(${r*m|0},${g*m|0},${b*m|0},${a})`;
+  if(z.key==='R1'||z.key==='R2'||z.key==='R3'){      // inside a carbon resistor: 5k = green-black-red, gold tolerance
+    return canvasTex(64,64,q=>{
+      const gr=q.createLinearGradient(0,0,0,64);
+      gr.addColorStop(0,'#7d6238');gr.addColorStop(.3,'#dcb980');gr.addColorStop(.7,'#c9a36a');gr.addColorStop(1,'#684f2b');
+      q.fillStyle=gr;q.fillRect(0,0,64,64);
+      [['#2e9b45',6,7],['#101010',19,7],['#c0392b',32,7],['#d4af37',52,5]].forEach(([c,x,w])=>{q.fillStyle=c;q.fillRect(x,0,w,64)});
+      q.fillStyle='rgba(0,0,0,.25)';q.fillRect(0,0,64,3);q.fillRect(0,61,64,3);
+    },2);
+  }
+  return canvasTex(64,64,q=>{
+    q.fillStyle=c3(.22);q.fillRect(0,0,64,64);
+    q.fillStyle=c3(.45);for(let i=0;i<64;i+=16)q.fillRect(0,i,64,2);
+    q.fillStyle=c3(.32);for(let i=8;i<64;i+=16)q.fillRect(0,i,64,5);
+    q.fillStyle=c3(.9);for(let i=0;i<4;i++)for(let j=0;j<4;j++)q.fillRect(i*16+7,j*16+3,3,3);
+    q.fillStyle=c3(.7);q.fillRect(0,0,1,64);q.fillRect(63,0,1,64);
+    if(z.glyph){
+      q.font=`bold ${z.glyph.length>2?20:26}px ${FONT}`;q.textAlign='center';q.textBaseline='middle';
+      q.shadowColor=c3(1);q.shadowBlur=8;q.fillStyle=c3(1.1);q.fillText(z.glyph,32,34);
+    }
+  },3);
+}
+const wallTex=zones.map(z=>z?makeWallTex(z):null);
+const T_EPOXY=canvasTex(64,64,q=>{
+  q.fillStyle='#14151a';q.fillRect(0,0,64,64);
+  q.fillStyle='#1c1e25';q.fillRect(0,0,64,2);q.fillRect(0,62,64,2);
+  q.font=`bold 30px ${FONT}`;q.textAlign='center';q.textBaseline='middle';
+  q.fillStyle='rgba(215,218,225,.8)';q.fillText('555',32,32);
+},4);
+const T_EDGE=canvasTex(64,64,q=>{
+  q.fillStyle='#0a2c17';q.fillRect(0,0,64,64);
+  q.fillStyle='#e8efe8';q.fillRect(0,28,64,3);
+  q.fillStyle='#b87333';for(let i=0;i<64;i+=16)q.fillRect(i+6,44,4,10);
+},3);
+function makeDoorTex(pin,center){
+  return canvasTex(64,64,q=>{
+    const gr=q.createLinearGradient(0,0,64,0);
+    gr.addColorStop(0,'#7e5f18');gr.addColorStop(.5,'#f5dc82');gr.addColorStop(1,'#7e5f18');
+    q.fillStyle=gr;q.fillRect(0,0,64,64);
+    q.fillStyle='rgba(0,0,0,.28)';for(let i=0;i<64;i+=8)q.fillRect(i,0,1,64);
+    q.fillStyle='#2a2208';q.fillRect(0,0,64,4);q.fillRect(0,60,64,4);
+    q.fillStyle='rgba(60,40,0,.5)';for(let i=0;i<3;i++){q.fillRect(0,8+i*0,0,0)}
+    if(center){
+      q.fillStyle='#0b0b0b';q.fillRect(5,9,54,46);
+      q.strokeStyle='#ffd23f';q.lineWidth=1;q.strokeRect(6,10,52,44);
+      q.fillStyle='#ffd23f';q.textAlign='center';
+      q.font=`bold 11px ${FONT}`;q.fillText('PIN',32,22);
+      q.font=`bold 24px ${FONT}`;q.fillText(String(pin.n),32,42);
+      q.font=`bold 9px ${FONT}`;q.fillText(pin.name,32,52);
+    }else{
+      q.fillStyle='rgba(60,40,0,.55)';
+      for(let i=0;i<3;i++){const y=14+i*14;q.beginPath();q.moveTo(20,y);q.lineTo(32,y+8);q.lineTo(44,y);q.lineTo(44,y+4);q.lineTo(32,y+12);q.lineTo(20,y+4);q.fill()}
+    }
+  },2);
+}
+doors.forEach(d=>{d.tex=makeDoorTex(d.g.pin,d.center)});
+
+/* ---- floor / ceiling colour tables ---- */
+const NZ=zones.length;
+const FB=new Int32Array(NZ*3),FB2=new Int32Array(NZ*3),FL=new Int32Array(NZ*3),CB=new Int32Array(NZ*3),CL=new Int32Array(NZ*3),LP=new Int32Array(NZ*3);
+for(let i=1;i<NZ;i++){const [r,g,b]=zones[i].rgb;
+  const set=(A,m)=>{A[i*3]=r*m;A[i*3+1]=g*m;A[i*3+2]=b*m};
+  set(FB,.15);set(FB2,.2);set(FL,.75);set(CB,.06);set(CL,.32);
+  LP[i*3]=(r+255)*.4;LP[i*3+1]=(g+255)*.4;LP[i*3+2]=(b+255)*.4;}
+{const i=Z.PCB; FB.set([6,38,20],i*3);FB2.set([8,44,24],i*3);FL.set([150,98,42],i*3);CB.set([3,6,8],i*3);CL.set([14,36,28],i*3);}
+
+/* ====================================================================
+   SPRITES : hanging road signs, PCB components, electrons
+==================================================================== */
+function fitText(g,txt,weight,size,min,maxW){
+  let s=size;g.font=`${weight} ${s}px ${FONT}`;
+  while(g.measureText(txt).width>maxW&&s>min){s--;g.font=`${weight} ${s}px ${FONT}`}
+}
+function makeSign(title,sub,blue,col){
+  return canvasTex(256,128,g=>{
+    g.strokeStyle='#aab';g.lineWidth=3;g.beginPath();g.moveTo(46,0);g.lineTo(46,18);g.moveTo(210,0);g.lineTo(210,18);g.stroke();
+    rr(g,3,14,250,112,13);g.fillStyle=blue?'#124a94':'#0b6a3a';g.fill();
+    g.lineWidth=4;g.strokeStyle='#fff';rr(g,9,20,238,100,9);g.stroke();
+    g.fillStyle=col;g.fillRect(17,30,9,80);
+    g.textAlign='center';g.textBaseline='alphabetic';
+    g.fillStyle='#fff';fitText(g,title,'bold',31,13,206);g.fillText(title,141,66);
+    g.fillStyle='#ffeba8';fitText(g,sub,'600',17,10,206);g.fillText(sub,141,95);
+  });
+}
+function makeOrb(rgb){
+  return canvasTex(32,32,g=>{
+    const gr=g.createRadialGradient(16,16,0,16,16,16);
+    gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(.25,`rgba(${rgb},0.95)`);gr.addColorStop(1,`rgba(${rgb},0)`);
+    g.fillStyle=gr;g.fillRect(0,0,32,32);
+  });
+}
+const T_RES=canvasTex(128,48,g=>{
+  g.strokeStyle='#bbb';g.lineWidth=3;g.beginPath();g.moveTo(0,24);g.lineTo(128,24);g.stroke();
+  const gr=g.createLinearGradient(0,10,0,38);gr.addColorStop(0,'#e8c98c');gr.addColorStop(.5,'#cfa56a');gr.addColorStop(1,'#8f6c3a');
+  g.fillStyle=gr;rr(g,26,8,76,32,12);g.fill();
+  [['#8b4a1e',40],['#111',54],['#c0392b',68],['#d4af37',88]].forEach(([c,x])=>{g.fillStyle=c;g.fillRect(x,9,6,30)});
+});
+const T_CAP=canvasTex(64,96,g=>{
+  g.strokeStyle='#bbb';g.lineWidth=3;g.beginPath();g.moveTo(24,70);g.lineTo(24,96);g.moveTo(40,70);g.lineTo(40,96);g.stroke();
+  const gr=g.createLinearGradient(6,0,58,0);gr.addColorStop(0,'#123a6a');gr.addColorStop(.35,'#3f7fc9');gr.addColorStop(1,'#0c2748');
+  g.fillStyle=gr;rr(g,6,6,52,68,8);g.fill();
+  g.fillStyle='#dfe7f1';g.fillRect(8,10,9,60);g.fillStyle='#123';g.font=`bold 11px ${FONT}`;g.textAlign='center';g.fillText('10µF',38,42);
+  g.fillStyle='#9aa';g.beginPath();g.ellipse(32,7,26,6,0,0,7);g.fill();
+});
+const T_LED=canvasTex(48,64,g=>{
+  g.strokeStyle='#bbb';g.lineWidth=2;g.beginPath();g.moveTo(18,40);g.lineTo(18,64);g.moveTo(30,40);g.lineTo(30,64);g.stroke();
+  const gr=g.createRadialGradient(24,22,2,24,24,22);gr.addColorStop(0,'#fff');gr.addColorStop(.3,'#ff6b6b');gr.addColorStop(1,'#a01010');
+  g.fillStyle=gr;g.beginPath();g.moveTo(8,40);g.lineTo(8,22);g.arc(24,22,16,Math.PI,0);g.lineTo(40,40);g.closePath();g.fill();
+});
+const sprites=[];
+function addSign(x,y,key,title,sub){
+  const z=zones[Z[key]];const blue=key==='PCB'||x<10||x>50||y<4||y>38;
+  sprites.push({x,y,tex:makeSign(title||z.name,sub||z.sub,blue,z.col),w:1.3,h:.65,zc:.62,minSh:150});
+}
+const inside=(x)=>x;
+// outside pin signs
+PINS.forEach(p=>{
+  const left=p.side==='L',z=zones[Z[p.key]];
+  addSign(left?8.3:51.7,p.y+.5-2.2,p.key,`PIN ${p.n} · ${p.name}`,z.sub);
+  addSign(left?12.4:47.6,p.y-.5,p.key,null,null);
+});
+addSign(30,2.5,'PCB','NE555 TIMER · DIP-8','Pins are doors — go inside!');
+addSign(30,40.5,'PCB','OUTSIDE · THE PCB','Chip body is the black block');
+addSign(55,21,'PCB','TIP: PRESS 1–8','Jump outside any pin door');
+// divider
+addSign(41.5,8.5,'R1');addSign(35.5,8.5,'NODE23');addSign(29.5,8.5,'R2');addSign(23.5,8.5,'NODE13');addSign(17.5,8.5,'R3');
+addSign(35.5,12.6,'REF23');addSign(35.5,20.5,'REF23');
+// blocks
+addSign(15.6,14.5,'CMPR');addSign(40.5,21.5,'CMPT');addSign(28.5,23.5,'FF');addSign(15.6,23.5,'OUTS');
+addSign(40.5,12.5,'DISCH');addSign(16.5,32.5,'RSTQ');
+// traces
+addSign(26.5,17.5,'TRS');addSign(31.5,18.5,'TRQB');addSign(25.5,24.5,'TRQ');addSign(24.5,32.5,'TRRS');
+addSign(35.5,15.5,'VIA');addSign(35.5,26.5,'VIA2');addSign(41.5,32.5,'CTRLT');
+// PCB parts
+const comp=(x,y,t,w,h,zc)=>sprites.push({x,y,tex:t,w,h,zc});
+comp(4.5,14.5,T_RES,.95,.36,.18);comp(4.5,29.5,T_RES,.95,.36,.18);comp(54.8,5.5,T_RES,.95,.36,.18);comp(40,41,T_RES,.95,.36,.18);
+comp(55.5,28.5,T_CAP,.55,.8,.4);comp(3.5,38.5,T_CAP,.55,.8,.4);comp(20,2.8,T_CAP,.55,.8,.4);
+comp(55.5,38.5,T_LED,.4,.54,.27);
+// electrons
+const PATHS=[
+ {pts:[[48.5,9.5],[12.5,9.5]],n:18,spd:2.6,tex:makeOrb('255,90,90')},
+ {pts:[[48.5,33.5],[36.5,33.5],[36.5,10.5]],n:10,spd:2.2,tex:makeOrb('182,232,74')},
+ {pts:[[30.5,25.5],[25.5,25.5],[11.8,25.5]],n:8,spd:2.4,tex:makeOrb('54,224,208')},
+ {pts:[[13,17.5],[24,17.5],[28.5,18.5],[28.5,22.5]],n:6,spd:2.2,tex:makeOrb('255,154,60')},
+];
+PATHS.forEach(p=>{
+  p.len=[0];for(let i=1;i<p.pts.length;i++)p.len.push(p.len[i-1]+Math.hypot(p.pts[i][0]-p.pts[i-1][0],p.pts[i][1]-p.pts[i-1][1]));
+  p.total=p.len[p.len.length-1];p.orbs=[];
+  for(let i=0;i<p.n;i++){const s={x:0,y:0,tex:p.tex,w:.26,h:.26,zc:.38,add:true,t:i/p.n*p.total};p.orbs.push(s);sprites.push(s)}
+});
+function updateOrbs(dt,time){
+  PATHS.forEach(p=>p.orbs.forEach((s,k)=>{
+    s.t=(s.t+p.spd*dt)%p.total;
+    let i=1;while(i<p.len.length-1&&p.len[i]<s.t)i++;
+    const f=(s.t-p.len[i-1])/(p.len[i]-p.len[i-1]);
+    s.x=p.pts[i-1][0]+(p.pts[i][0]-p.pts[i-1][0])*f; s.y=p.pts[i-1][1]+(p.pts[i][1]-p.pts[i-1][1])*f;
+    s.zc=.36+Math.sin(time*5+k)*.03;
+  }));
+}
+
+/* ====================================================================
+   PLAYER
+==================================================================== */
+const joy={x:0,y:0};let touchRun=false;
+let px=6.5,py=9.5,ang=0,bobT=0,moving=0;
+const keys={};
+let started=false,showMap=true,showHelp=true;
+function teleport(n){
+  const p=PINS.find(q=>q.n===n);
+  if(p.side==='L'){px=8.0;ang=0}else{px=52.0;ang=Math.PI}
+  py=p.y+.5;
+}
+function blocked(x,y){
+  const r=.25;
+  for(let i=0;i<4;i++){
+    const cx=Math.floor(x+(i&1?r:-r)),cy=Math.floor(y+(i&2?r:-r)),idx=cy*MW+cx;
+    if(zoneMap[idx]===0)return true;
+    const d=doorId[idx];if(d>=0&&doors[d].g.open<.8)return true;
+  }
+  return false;
+}
+function update(dt){
+  const run=keys.ShiftLeft||keys.ShiftRight||touchRun||Math.hypot(joy.x,joy.y)>.95, sp=run?5.4:3.3;
+  const turn=(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0)+(keys.KeyE?1:0)-(keys.KeyQ?1:0);
+  ang+=turn*2.4*dt;
+  const f=clamp(((keys.ArrowUp||keys.KeyW)?1:0)-((keys.ArrowDown||keys.KeyS)?1:0)-joy.y,-1,1);
+  const s=clamp((keys.KeyD?1:0)-(keys.KeyA?1:0)+joy.x,-1,1);
+  const mx=(Math.cos(ang)*f-Math.sin(ang)*s)*sp*dt, my=(Math.sin(ang)*f+Math.cos(ang)*s)*sp*dt;
+  if(mx&&!blocked(px+mx,py))px+=mx;
+  if(my&&!blocked(px,py+my))py+=my;
+  moving=(f||s)?1:0; if(moving)bobT+=dt*(run?13:9.5);
+  groups.forEach(g=>{
+    const near=Math.hypot(px-g.cx,py-g.cy)<2.7;
+    g.open=clamp(g.open+(near?1:-1)*dt*2.4,0,1);
+  });
+}
+
+/* ====================================================================
+   RENDER
+==================================================================== */
+const zbuf=new Float32Array(W);
+function render(time){
+  const dirX=Math.cos(ang),dirY=Math.sin(ang),plX=-dirY*FOV,plY=dirX*FOV;
+  const hz=(H/2+Math.sin(bobT)*3*moving)|0;
+  buf.fill(0xFF050608);
+
+  /* ---- floor + ceiling ---- */
+  for(let y=hz+1;y<H;y++){
+    const rd=focal*.5/(y-hz); if(rd>70)continue;
+    let fx=px+rd*(dirX-plX),fy=py+rd*(dirY-plY);
+    const sx=rd*2*plX/W,sy=rd*2*plY/W;
+    const sh=Math.max(26,256/(1+rd*.23))|0;
+    const yc=2*hz-y, rowF=y*W, rowC=yc*W, hasC=yc>=0;
+    for(let x=0;x<W;x++,fx+=sx,fy+=sy){
+      const cx=fx|0,cy=fy|0;
+      if(fx<0||fy<0||cx>=MW||cy>=MH)continue;
+      const idx=cy*MW+cx,z=zoneMap[idx]; if(!z)continue;
+      const u=fx-cx,v=fy-cy,e=Math.min(u,1-u,v,1-v),z3=z*3;
+      let r,g,b;
+      if(doorId[idx]>=0){ if(e<.05){r=240;g=200;b=80}else{r=110;g=88;b=26} }
+      else if(e<.04){r=FL[z3];g=FL[z3+1];b=FL[z3+2]}
+      else{
+        const A=((cx+cy)&1)?FB2:FB; r=A[z3];g=A[z3+1];b=A[z3+2];
+        if(z===Z.PCB){const h=(cx*73+cy*151)%7; if(h===0){const du=u-.5,dv=v-.5; if(du*du+dv*dv<.07){r=190;g=150;b=60}} }
+      }
+      buf[rowF+x]=0xFF000000|(((b*sh)>>8)<<16)|(((g*sh)>>8)<<8)|((r*sh)>>8);
+      if(hasC){
+        let cr,cg,cb;
+        if(e<.03){cr=CL[z3];cg=CL[z3+1];cb=CL[z3+2]}
+        else if(((cx+cy)&1)&&u>.36&&u<.64&&v>.36&&v<.64){cr=LP[z3];cg=LP[z3+1];cb=LP[z3+2]}   // ceiling lamp
+        else{cr=CB[z3];cg=CB[z3+1];cb=CB[z3+2]}
+        const s2=(cr===LP[z3]&&cg===LP[z3+1])?Math.max(sh,170):sh;
+        buf[rowC+x]=0xFF000000|(((cb*s2)>>8)<<16)|(((cg*s2)>>8)<<8)|((cr*s2)>>8);
+      }
+    }
+  }
+
+  /* ---- walls (+ rising doors) ---- */
+  for(let x=0;x<W;x++){
+    const cam=2*x/W-1;
+    let rdx=dirX+plX*cam,rdy=dirY+plY*cam; if(!rdx)rdx=1e-9; if(!rdy)rdy=1e-9;
+    let mx=px|0,my=py|0;
+    const ddx=Math.abs(1/rdx),ddy=Math.abs(1/rdy);
+    let stX,stY,sdx,sdy;
+    if(rdx<0){stX=-1;sdx=(px-mx)*ddx}else{stX=1;sdx=(mx+1-px)*ddx}
+    if(rdy<0){stY=-1;sdy=(py-my)*ddy}else{stY=1;sdy=(my+1-py)*ddy}
+    let side=0,perp=0,idx=0,dh=null;
+    for(let n=0;n<120;n++){
+      if(sdx<sdy){sdx+=ddx;mx+=stX;side=0}else{sdy+=ddy;my+=stY;side=1}
+      idx=my*MW+mx;
+      if(zoneMap[idx]===0)break;
+      const d=doorId[idx];
+      if(d>=0&&!dh&&doors[d].g.open<.999){
+        const pd=side===0?sdx-ddx:sdy-ddy;
+        let wx=side===0?py+pd*rdy:px+pd*rdx;wx-=Math.floor(wx);
+        dh={d:doors[d],perp:pd,side,wx,sx:stX,sy:stY};
+      }
+    }
+    perp=side===0?sdx-ddx:sdy-ddy; if(perp<.05)perp=.05;
+    let wallX=side===0?py+perp*rdy:px+perp*rdx; wallX-=Math.floor(wallX);
+    const ox=mx-(side===0?stX:0),oy=my-(side===1?stY:0);
+    const zo=zoneMap[oy*MW+ox];
+    const T=kind[idx]===2?T_EDGE:(zo===Z.PCB?T_EPOXY:wallTex[zo]||T_EPOXY);
+    let tx=(wallX*T.w)|0; if((side===0&&rdx<0)||(side===1&&rdy>0))tx=T.w-1-tx;
+    drawCol(x,T,tx,perp,side,hz,0);
+    let zb=perp;
+    if(dh){
+      const D=dh.d.tex;let dx=(dh.wx*D.w)|0;if((dh.side===0&&rdx<0)||(dh.side===1&&rdy>0))dx=D.w-1-dx;
+      drawCol(x,D,dx,dh.perp,dh.side,hz,dh.d.g.open);
+      if(dh.d.g.open<.5)zb=Math.min(zb,dh.perp);
+    }
+    zbuf[x]=zb;
+  }
+  function drawCol(x,T,tx,dist,side,hz,open){
+    const lh=focal/dist, top=hz-lh/2;
+    let ys=Math.max(0,Math.ceil(top)), ye=Math.min(H-1,Math.floor(top+lh*(1-open)));
+    if(ye<ys)return;
+    const sh0=Math.max(30,256/(1+dist*.2))*(side?.76:1)|0;
+    const step=T.h/lh; let tp=(ys-top)*step + open*T.h;
+    const d=T.d,w=T.w,hmax=T.h-1;
+    for(let y=ys;y<=ye;y++){
+      let ty=tp|0; if(ty>hmax)ty=hmax; tp+=step;
+      const c=d[ty*w+tx];
+      buf[y*W+x]=0xFF000000|((((c>>16)&255)*sh0>>8)<<16)|((((c>>8)&255)*sh0>>8)<<8)|(((c&255)*sh0)>>8);
+    }
+  }
+
+  /* ---- sprites ---- */
+  const det=1/(plX*dirY-dirX*plY);
+  const list=[];
+  for(const s of sprites){
+    const rx=s.x-px,ry=s.y-py;
+    const ty=det*(-plY*rx+plX*ry); if(ty<.2||ty>40)continue;
+    s._ty=ty; s._tx=det*(dirY*rx-dirX*ry); list.push(s);
+  }
+  list.sort((a,b)=>b._ty-a._ty);
+  for(const s of list){
+    const ty=s._ty,scale=focal/ty,sw=s.w*scale,sh=s.h*scale;
+    const scx=(W/2)*(1+s._tx/ty), cy=hz+(.5-s.zc)*scale;
+    const x0=scx-sw/2,y0=cy-sh/2;
+    const T=s.tex,shd=Math.max(s.minSh||40,Math.min(256,256/(1+ty*.2)))|0;
+    const xs=Math.max(0,Math.ceil(x0)),xe=Math.min(W-1,Math.floor(x0+sw));
+    const ys=Math.max(0,Math.ceil(y0)),ye=Math.min(H-1,Math.floor(y0+sh));
+    for(let x=xs;x<=xe;x++){
+      if(ty>=zbuf[x])continue;
+      const tx=((x-x0)/sw*T.w)|0;
+      for(let y=ys;y<=ye;y++){
+        const tyy=((y-y0)/sh*T.h)|0, c=T.d[tyy*T.w+tx], a=c>>>24;
+        if(a<40)continue;
+        let r=((c&255)*shd)>>8,g=(((c>>8)&255)*shd)>>8,b=(((c>>16)&255)*shd)>>8;
+        const i=y*W+x;
+        if(s.add){const o=buf[i],k=a/255;r=Math.min(255,(o&255)+r*k);g=Math.min(255,((o>>8)&255)+g*k);b=Math.min(255,((o>>16)&255)+b*k)}
+        buf[i]=0xFF000000|(b<<16)|(g<<8)|r;
+      }
+    }
+  }
+  ctx.putImageData(img,0,0);
+  drawProbe(time);
+}
+
+function drawProbe(time){
+  const bob=moving?Math.sin(bobT)*5:Math.sin(time*1.5)*1.5, bob2=moving?Math.abs(Math.cos(bobT))*5:0;
+  ctx.save();ctx.translate(W*.84+bob,H+8+bob2);ctx.rotate(-.5);
+  ctx.fillStyle='#15181d';rr(ctx,-17,-95,34,120,8);ctx.fill();
+  ctx.fillStyle='#232a33';rr(ctx,-12,-90,10,100,5);ctx.fill();
+  ctx.fillStyle='#d12b2b';ctx.fillRect(-17,-102,34,9);
+  const g=ctx.createLinearGradient(-3,0,3,0);g.addColorStop(0,'#778');g.addColorStop(.5,'#eef');g.addColorStop(1,'#667');
+  ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(-4,-102);ctx.lineTo(4,-102);ctx.lineTo(1,-160);ctx.lineTo(-1,-160);ctx.fill();
+  const gl=ctx.createRadialGradient(0,-162,0,0,-162,16);gl.addColorStop(0,'rgba(255,230,120,.95)');gl.addColorStop(1,'rgba(255,200,60,0)');
+  ctx.fillStyle=gl;ctx.fillRect(-18,-180,36,36);
+  ctx.restore();
+  ctx.strokeStyle='rgba(255,255,255,.55)';ctx.lineWidth=1.5;
+  ctx.beginPath();ctx.arc(W/2,H/2,5,0,7);ctx.moveTo(W/2-11,H/2);ctx.lineTo(W/2-7,H/2);ctx.moveTo(W/2+7,H/2);ctx.lineTo(W/2+11,H/2);ctx.stroke();
+}
+
+/* ====================================================================
+   MINIMAP + HUD
+==================================================================== */
+const mini=$('mini'),CS=4;mini.width=MW*CS;mini.height=MH*CS;
+const mctx=mini.getContext('2d');
+const miniBase=mkCanvas(MW*CS,MH*CS);
+{
+  const g=miniBase.getContext('2d');
+  g.fillStyle='#05080b';g.fillRect(0,0,MW*CS,MH*CS);
+  for(let y=0;y<MH;y++)for(let x=0;x<MW;x++){
+    const z=zoneMap[y*MW+x];
+    if(!z){g.fillStyle=kind[y*MW+x]===1?'#111318':'#06180d';}
+    else if(doorId[y*MW+x]>=0)g.fillStyle='#f5d046';
+    else if(z===Z.PCB)g.fillStyle='#0d3a20';
+    else{const [r,gg,b]=zones[z].rgb;g.fillStyle=`rgb(${r*.65|0},${gg*.65|0},${b*.65|0})`}
+    g.fillRect(x*CS,y*CS,CS,CS);
+  }
+  g.fillStyle='#fff';g.font='bold 9px Arial';g.textAlign='center';g.textBaseline='middle';
+  PINS.forEach(p=>g.fillText(p.n,(p.side==='L'?p.x-2.5:p.x+3.5)*CS,(p.y+.5)*CS));
+}
+function drawMini(){
+  mctx.drawImage(miniBase,0,0);
+  const x=px*CS,y=py*CS;
+  mctx.fillStyle='#fff';mctx.beginPath();mctx.arc(x,y,3,0,7);mctx.fill();
+  mctx.strokeStyle='#fff';mctx.lineWidth=2;mctx.beginPath();mctx.moveTo(x,y);mctx.lineTo(x+Math.cos(ang)*9,y+Math.sin(ang)*9);mctx.stroke();
+}
+const sign=$('sign'),sT=$('sT'),sS=$('sS'),descEl=$('desc'),whereEl=$('where'),compEl=$('compass'),toastEl=$('toast');
+let curZone=-1,wasIn=false,toastTimer=0;
+function setZone(z){
+  const d=zones[z];curZone=z;
+  sT.textContent=d.name;sS.textContent=d.sub;descEl.textContent=d.desc;
+  document.documentElement.style.setProperty('--c',d.col);
+  sign.classList.toggle('out',z===Z.PCB);
+  whereEl.innerHTML=z===Z.PCB?'LOCATION: <b>OUTSIDE CHIP</b>':'LOCATION: <b>INSIDE THE NE555</b>';
+}
+function toast(a,b){
+  toastEl.innerHTML=a+'<small>'+b+'</small>';toastEl.style.opacity=1;clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>toastEl.style.opacity=0,1900);
+}
+function hud(){
+  const z=zoneMap[(py|0)*MW+(px|0)];
+  if(z&&z!==curZone){
+    setZone(z);
+    const isIn=z!==Z.PCB;
+    if(isIn!==wasIn){
+      wasIn=isIn;
+      let best=null,bd=1e9;groups.forEach(g=>{const d=Math.hypot(px-g.cx,py-g.cy);if(d<bd){bd=d;best=g}});
+      if(bd<4)toast(isIn?'ENTERED THE CHIP':'BACK ON THE PCB',`through PIN ${best.pin.n} · ${best.pin.name}`);
+    }
+  }
+  let deg=((Math.atan2(dirYof(),dirXof())*180/Math.PI)+90+360)%360;   // 0 = north
+  const names=['N','NE','E','SE','S','SW','W','NW'];
+  compEl.innerHTML='HEADING <b>'+names[Math.round(deg/45)%8]+'</b> · pins 1-4 are on the WEST wall, 5-8 on the EAST';
+  if(showMap)drawMini();
+}
+const dirXof=()=>Math.cos(ang),dirYof=()=>Math.sin(ang);
+
+/* ====================================================================
+   INPUT + LOOP
+==================================================================== */
+function start(){ if(started)return; started=true; $('start').style.display='none'; setZone(zoneMap[(py|0)*MW+(px|0)]); toast('SPAWNED OUTSIDE','facing PIN 1 · GND — walk into the gold gate'); }
+addEventListener('keydown',e=>{
+  if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();
+  keys[e.code]=true;
+  if(!started){start();return}
+  if(e.code==='KeyM'){showMap=!showMap;mini.style.display=showMap?'block':'none'}
+  if(e.code==='KeyH'){showHelp=!showHelp;$('help').style.display=showHelp?'block':'none'}
+  const m=/^Digit([1-8])$/.exec(e.code);if(m)teleport(+m[1]);
+});
+addEventListener('keyup',e=>{keys[e.code]=false});
+addEventListener('blur',()=>{for(const k in keys)keys[k]=false});
+$('start').addEventListener('click',start);
+cv.addEventListener('click',()=>{try{cv.requestPointerLock&&cv.requestPointerLock()}catch(_){}});
+addEventListener('mousemove',e=>{if(document.pointerLockElement===cv)ang+=e.movementX*.0025});
+
+
+/* ---- touch controls ---- */
+const isTouch=('ontouchstart' in window)||navigator.maxTouchPoints>0||location.search.includes('touch');
+function initTouch(){
+  document.body.classList.add('touch');
+  const jb=$('joy'),kn=$('knob');let jid=null,lid=null,lx=0;
+  const R=45;
+  function jmove(t){
+    const r=jb.getBoundingClientRect();let dx=t.clientX-(r.left+r.width/2),dy=t.clientY-(r.top+r.height/2);
+    const d=Math.hypot(dx,dy);if(d>R){dx*=R/d;dy*=R/d}
+    joy.x=dx/R;joy.y=dy/R;kn.style.transform=`translate(${dx}px,${dy}px)`;
+  }
+  function jend(){jid=null;joy.x=joy.y=0;kn.style.transform=''}
+  jb.addEventListener('touchstart',e=>{e.preventDefault();start();const t=e.changedTouches[0];jid=t.identifier;jmove(t)},{passive:false});
+  jb.addEventListener('touchmove',e=>{e.preventDefault();for(const t of e.changedTouches)if(t.identifier===jid)jmove(t)},{passive:false});
+  jb.addEventListener('touchend',e=>{for(const t of e.changedTouches)if(t.identifier===jid)jend()});
+  jb.addEventListener('touchcancel',jend);
+  const lk=$('look');
+  lk.addEventListener('touchstart',e=>{e.preventDefault();start();const t=e.changedTouches[0];lid=t.identifier;lx=t.clientX},{passive:false});
+  lk.addEventListener('touchmove',e=>{e.preventDefault();for(const t of e.changedTouches)if(t.identifier===lid){ang+=(t.clientX-lx)*.0075;lx=t.clientX}},{passive:false});
+  const lend=e=>{for(const t of e.changedTouches)if(t.identifier===lid)lid=null};
+  lk.addEventListener('touchend',lend);lk.addEventListener('touchcancel',lend);
+  const row=$('pinrow');
+  for(let n=1;n<=8;n++){const b=document.createElement('button');b.textContent=n;b.addEventListener('click',()=>{teleport(n);row.classList.remove('on')});row.appendChild(b)}
+  $('bPins').addEventListener('click',()=>row.classList.toggle('on'));
+  $('bMap').addEventListener('click',()=>{showMap=!showMap;mini.style.display=showMap?'block':'none'});
+  const br=$('bRun');
+  br.addEventListener('click',()=>{touchRun=!touchRun;br.style.background=touchRun?'#4bd37b66':''});
+  document.querySelector('#start .go').textContent='▶ tap to start';
+  document.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+}
+if(isTouch)initTouch();
+
+let last=performance.now();
+function frame(now){
+  const dt=Math.min(.05,(now-last)/1000);last=now;
+  if(started)update(dt);
+  updateOrbs(dt,now/1000);
+  render(now/1000);
+  if(started)hud();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// tiny debug / test hook
+window.__chip={initTouch,get pos(){return[px,py,ang]},set(x,y,a){px=x;py=y;ang=a},start,zoneAt:()=>zones[zoneMap[(py|0)*MW+(px|0)]].key};
+})();
+</script>
+</body>
+</html>
