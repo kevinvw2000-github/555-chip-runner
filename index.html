@@ -25,7 +25,11 @@
   #toast{position:absolute;top:36%;left:50%;transform:translate(-50%,-50%);font-size:30px;font-weight:800;letter-spacing:.08em;text-align:center;
          text-shadow:0 0 18px var(--c),0 3px 0 #000;opacity:0;transition:opacity .5s}
   #toast small{display:block;font-size:15px;font-weight:600;letter-spacing:.05em;color:#ffeba8;margin-top:4px}
-  #start{position:fixed;inset:0;background:radial-gradient(ellipse at center,#102018f2,#04080bfa);display:flex;align-items:center;justify-content:center;z-index:5;cursor:pointer}
+  #start{position:fixed;inset:0;background:radial-gradient(ellipse at center,#102018f2,#04080bfa);display:flex;align-items:center;justify-content:center;z-index:5;cursor:pointer;overflow-y:auto}
+  #start .box{margin:auto}
+  .phonehow{display:none}
+  body.touch .phonehow{display:block}
+  body.touch .deskhow{display:none}
   #start .box{max-width:720px;padding:30px 38px;border:2px solid #4bd37b;border-radius:16px;background:#050b0ecc;box-shadow:0 0 60px #4bd37b44}
   #start h1{margin:0 0 4px;font-size:34px;letter-spacing:.05em;color:#4bd37b}
   #start h2{margin:0 0 16px;font-size:16px;font-weight:500;color:#9fb3c8}
@@ -55,7 +59,7 @@
     #mini{top:8px;right:8px;width:112px;height:auto}
     #desc{top:64px;bottom:auto;width:62vw;left:8px;transform:none;font-size:11px;padding:6px 9px;line-height:1.3}
     #toast{font-size:20px}
-    #start .box{margin:12px;padding:18px 20px}#start h1{font-size:24px}#start p{font-size:13px}
+    #start .box{margin:auto 12px;padding:18px 20px}#start h1{font-size:24px}#start p{font-size:13px}
   }
 </style>
 </head>
@@ -92,7 +96,13 @@
     <tr><td><b>8 VCC</b></td><td><b>7 DISCH</b></td><td><b>6 THRES</b></td><td><b>5 CTRL</b></td></tr>
   </table>
   <p>The gold gates in the black plastic wall are the <b>pins</b>. Walk up to one and it slides open — go in, go out. You start outside the chip, facing pin 1.</p>
-  <p><kbd>↑</kbd> <kbd>↓</kbd> walk &nbsp; <kbd>←</kbd> <kbd>→</kbd> turn &nbsp; <kbd>Shift</kbd> run &nbsp; <kbd>M</kbd> map &nbsp; <kbd>1</kbd>–<kbd>8</kbd> jump to a pin</p>
+  <p class="deskhow"><kbd>↑</kbd> <kbd>↓</kbd> walk &nbsp; <kbd>←</kbd> <kbd>→</kbd> turn &nbsp; <kbd>Shift</kbd> run &nbsp; <kbd>M</kbd> map &nbsp; <kbd>1</kbd>–<kbd>8</kbd> jump to a pin</p>
+  <div class="phonehow">
+    <p><b>Phone controls</b> (turn your phone sideways for a wider view)</p>
+    <p>🕹 <b>Left joystick:</b> walk and sidestep. Push it all the way to run.<br>
+    👆 <b>Drag on the right side:</b> turn and look around.<br>
+    <kbd>PINS</kbd> jump to a pin's door &nbsp; <kbd>MAP</kbd> show or hide the map &nbsp; <kbd>RUN</kbd> run on or off</p>
+  </div>
   <div class="go">▶ press any key or click to start</div>
 </div></div>
 
@@ -653,7 +663,7 @@ function initTouch(){
   const br=$('bRun');
   br.addEventListener('click',()=>{touchRun=!touchRun;br.style.background=touchRun?'#4bd37b66':''});
   document.querySelector('#start .go').textContent='▶ tap to start';
-  document.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+  document.addEventListener('touchmove',e=>{if(started)e.preventDefault()},{passive:false});
 }
 if(isTouch)initTouch();
 
