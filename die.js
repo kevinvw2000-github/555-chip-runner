@@ -131,6 +131,78 @@ PADS.forEach(([n,name])=>ZD.push(['PIN'+n,`PIN ${n} PAD · ${name}`,'Bond pad',`
 Object.keys(PART).forEach(id=>{const q=PART[id];ZD.push([id,q[0],q[1],q[2],q[3],id,q[4],id[0]==='R'])});
 Object.keys(NETS).forEach(k=>{const n=NETS[k];ZD.push([k,n[0],n[1],'Aluminium wiring on top of the silicon. Where two routes cross, the game lets you step between them; the real wires stay insulated.',n[2],n[3],n[4]])});
 
+/* ---- no dead ends: slide a corridor-wide (2x2) walker over the floor; a spot with only one
+   way out, at the end of a run, is a dead end.  Cut through to a corridor that is a long walk away. ---- */
+function deadEnds(open){
+  const B=i=>open[i]&&open[i+1]&&open[i+MW]&&open[i+MW+1],nb=i=>[1,-1,MW,-MW].map(d=>i+d).filter(B),out=[];
+  for(let i=MW;i<MW*MH-MW-1;i++){
+    if(!B(i)||nb(i).length!==1)continue;
+    let prev=i,cur=nb(i)[0],len=1;
+    while(len<60&&nb(cur).length===2){const next=nb(cur).find(j=>j!==prev);prev=cur;cur=next;len++}
+    if(len>=2)out.push(i);
+  }
+  return out;
+}
+/* separate doorways of one part: groups of corridor cells touching it */
+function doorways(zoneMap,Z,z){
+  const edge=new Set();
+  zoneMap.forEach((v,c)=>{if(v===z)for(const n of[c+1,c-1,c+MW,c-MW])if(zoneMap[n]&&zoneMap[n]!==z&&zoneMap[n]!==Z.PCB)edge.add(n)});
+  const seen=new Set(),groups=[];
+  for(const c of edge){if(seen.has(c))continue;const g=[c];seen.add(c);
+    for(let h=0;h<g.length;h++)for(const d of[1,-1,MW,-MW,MW+1,MW-1,-MW+1,-MW-1]){const n=g[h]+d;if(edge.has(n)&&!seen.has(n)){seen.add(n);g.push(n)}}
+    groups.push(g)}
+  return groups;
+}
+/* a part with a single doorway is a dead-end room: give it a second way out */
+function secondDoors(zoneMap,Z,parts){
+  for(const reach of[3,1])for(const z of parts){        // small parts need the tighter second try
+    const g=doorways(zoneMap,Z,z);if(g.length!==1)continue;
+    const inDie=i=>{const x=i%MW,y=i/MW|0;return x>OX&&x<OX+DW-1&&y>OY&&y<OY+DH-1};
+    const gap=(a,b)=>Math.max(Math.abs(a%MW-b%MW),Math.abs((a/MW|0)-(b/MW|0)));
+    const away=j=>g[0].every(d=>gap(j,d)>reach);
+    const from=new Int32Array(MW*MH).fill(-1),q=[];
+    zoneMap.forEach((v,c)=>{if(v===z&&away(c)){from[c]=c;q.push(c)}});
+    let hit=-1;
+    for(let h=0;h<q.length&&hit<0;h++){const c=q[h];
+      for(const d of[1,-1,MW,-MW]){const j=c+d;if(from[j]>=0||!inDie(j)||zoneMap[j]===z)continue;
+        if(zoneMap[j]){if(!zoneMap[c]&&away(j)){from[j]=c;hit=j;break}continue}
+        from[j]=c;q.push(j);}}
+    if(hit<0)continue;
+    for(let c=from[hit];!zoneMap[c]||c===from[hit];c=from[c]){
+      for(const d of[0,-1,-MW,-MW-1]){const j=c+d;if(inDie(j)&&!zoneMap[j])zoneMap[j]=z}
+      if(zoneMap[from[c]]===z)break;}
+  }
+}
+function joinDeadEnds(zoneMap,Z){
+  const isPad=z=>z>=Z.PIN1&&z<=Z.PIN8;
+  const inDie=i=>{const x=i%MW,y=i/MW|0;return x>OX&&x<OX+DW-1&&y>OY&&y<OY+DH-1};
+  const tried={};
+  for(let pass=0;pass<80;pass++){
+    const open=new Uint8Array(MW*MH);
+    zoneMap.forEach((z,i)=>{if(z&&z!==Z.PCB)open[i]=1});
+    const tip=deadEnds(open).find(i=>(tried[i]||0)<3&&!isPad(zoneMap[i]));
+    if(tip===undefined)return;
+    tried[tip]=(tried[tip]||0)+1;
+    const end=[tip,tip+1,tip+MW,tip+MW+1],walk=new Int32Array(MW*MH).fill(-1);end.forEach(i=>walk[i]=0);
+    for(let q=end.slice(),h=0;h<q.length;h++)for(const d of[1,-1,MW,-MW]){const j=q[h]+d;if(open[j]&&walk[j]<0){walk[j]=walk[q[h]]+1;q.push(j)}}
+    /* shortest route through solid silicon from around the tip to somewhere far away */
+    let from,hit=-1;
+    for(const [reach,far] of[[22,14],[40,4]]){        // second, looser try for awkward ends
+    from=new Int32Array(MW*MH).fill(-1);const depth=new Int32Array(MW*MH),q=[];
+    end.forEach(i=>{from[i]=i;q.push(i)});
+    for(let h=0;h<q.length&&hit<0;h++){const c=q[h];if(depth[c]>=reach)continue;
+      for(const d of[1,-1,MW,-MW]){const j=c+d;if(from[j]>=0||!inDie(j))continue;
+        if(open[j]){if(!open[c]&&(walk[j]<0||walk[j]>depth[c]*2+far)){from[j]=c;hit=j;break}continue}
+        from[j]=c;depth[j]=depth[c]+1;q.push(j);}
+    }
+    if(hit>=0)break;
+    }
+    if(hit<0){tried[tip]=3;continue}
+    for(let c=from[hit];!open[c];c=from[c])
+      for(const d of[0,-1,-MW,-MW-1]){const j=c+d;if(inDie(j)&&!zoneMap[j])zoneMap[j]=zoneMap[tip]}
+  }
+}
+
 function build(api){
   const {zoneMap,kind,Z,rect}=api;
   const gx=x=>OX+x*DW, gy=y=>OY+y*DH;
@@ -183,6 +255,9 @@ function build(api){
     pins.push({n,key:'PIN'+n,x,y,side,name});
     signs.push([cx+.5,cy-1.4,'PIN'+n]);
   });
+  const rooms=Object.keys(PART).map(id=>Z[id]);
+  secondDoors(zoneMap,Z,rooms);
+  joinDeadEnds(zoneMap,Z);
   /* one sign per part (on its top edge) and one per net */
   for(const id in PART){
     const c=centre(id),b=BOX[id];
@@ -200,5 +275,5 @@ function build(api){
     path(NETS.NDIV13[5][0],24,2.6,'127,178,255'),
     path(NETS.NTRIG[5][0],16,2.6,'255,154,60')]};
 }
-window.DIE555={MW,MH,OX,OY,DW,DH,ZD,build};
+window.DIE555={MW,MH,OX,OY,DW,DH,ZD,build,deadEnds,doorways};
 })();
