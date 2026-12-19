@@ -67,16 +67,24 @@
     #sign{top:8px;min-width:0;max-width:62vw;padding:5px 12px 6px}
     #sign .t{font-size:15px}#sign .s{font-size:11px}
     #mini{top:8px;right:8px;width:112px;height:auto}
-    #desc{top:64px;bottom:auto;width:62vw;left:8px;transform:none;font-size:11px;padding:6px 9px;line-height:1.3}
+    #desc{top:86px;bottom:auto;width:62vw;left:8px;transform:none;font-size:11px;padding:6px 9px;line-height:1.3}
     #toast{font-size:20px}
     #start .box{margin:auto 12px;padding:18px 20px}#start h1{font-size:24px}#start p{font-size:13px}
   }
+  #bMode{position:absolute;top:94px;left:14px;pointer-events:auto;cursor:pointer;font:700 13px "Segoe UI",Arial;color:#fff;background:#0c1a12dd;border:2px solid #4bd37b;border-radius:8px;padding:6px 11px}
+  .modes{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+  .modes button{flex:1;min-width:140px;cursor:pointer;font:800 16px "Segoe UI",Arial;color:#fff;background:#0c1a12;border:2px solid #4bd37b66;border-radius:10px;padding:10px}
+  .modes button small{display:block;font-weight:500;font-size:12px;color:#9fb3c8}
+  .modes button.on{background:#0b6a3a;border-color:#fff}
+  .credit{font-size:12px!important;color:#9fb3c8!important}.credit a{color:#7fd8ff}
+  @media (pointer:coarse),(max-width:700px){#bMode{top:auto;bottom:168px;left:22px;z-index:4}}
 </style>
 </head>
 <body>
 <canvas id="game"></canvas>
 <div id="hud">
   <div id="where"></div>
+  <button id="bMode"></button>
   <div id="compass"></div>
   <div id="sign"><div class="t" id="sT"></div><div class="s" id="sS"></div></div>
   <canvas id="mini"></canvas>
@@ -84,6 +92,7 @@
     <kbd>↑</kbd><kbd>↓</kbd> walk &nbsp; <kbd>←</kbd><kbd>→</kbd> turn<br>
     <kbd>Shift</kbd> run &nbsp; <kbd>A</kbd><kbd>D</kbd> sidestep<br>
     <kbd>1</kbd>–<kbd>8</kbd> jump outside that pin's door<br>
+    <kbd>V</kbd> switch version<br>
     <kbd>M</kbd> map &nbsp; <kbd>H</kbd> hide this &nbsp; click = mouse look
   </div>
   <div id="desc"></div>
@@ -113,16 +122,23 @@
     👆 <b>Drag on the right side:</b> turn and look around.<br>
     <kbd>PINS</kbd> jump to a pin's door &nbsp; <kbd>MAP</kbd> show or hide the map &nbsp; <kbd>RUN</kbd> run on or off</p>
   </div>
+  <div class="modes"><button id="mBlock">How it works<small>block diagram maze</small></button><button id="mDie">Real silicon<small>the actual die layout</small></button></div>
   <div class="go">▶ press any key or click to start</div>
 </div></div>
 
+<script src="die.js"></script>
 <script>
 (()=>{
 'use strict';
 /* ====================================================================
    CONSTANTS / HELPERS
 ==================================================================== */
-const W=800,H=450, MW=60, MH=44;
+const W=800,H=450;
+/* two levels share this engine: the block diagram and the real die.  #die or #block@KEY picks one */
+const hashM=/^#(die|block)(?:@(\w+))?$/.exec(location.hash)||[];
+const DIE=hashM[1]==='die'&&window.DIE555?window.DIE555:null;
+const GOTO=hashM[2]||null;
+const MW=DIE?DIE.MW:60, MH=DIE?DIE.MH:44;
 const FOV=0.66, focal=W/(2*FOV);
 const $=id=>document.getElementById(id);
 const cv=$('game'); cv.width=W; cv.height=H;
@@ -179,17 +195,21 @@ const ZD=[
 ['CTRLT','PIN 5 → 2/3 Vcc BUS','Control voltage trace','This trace connects pin 5 to the 2/3 Vcc reference bus.','#b6e84a','5'],
 ];
 const zones=[null], Z={};
-ZD.forEach((d,i)=>{Z[d[0]]=i+1;zones.push({key:d[0],name:d[1],sub:d[2],desc:d[3],col:d[4],glyph:d[5],rgb:hex(d[4])})});
+(DIE?DIE.ZD:ZD).forEach((d,i)=>{Z[d[0]]=i+1;zones.push({key:d[0],name:d[1],sub:d[2],desc:d[3],col:d[4],glyph:d[5],rgb:hex(d[4]),
+  blk:d[6]||d[0],res:DIE?!!d[7]:/^R[123]$/.test(d[0])})});
 
 /* ====================================================================
    MAP — carved from solid.  zoneMap: 0 = solid, otherwise zone id
 ==================================================================== */
 const zoneMap=new Uint8Array(MW*MH), kind=new Uint8Array(MW*MH), doorId=new Int16Array(MW*MH).fill(-1);
 function rect(x0,y0,x1,y1,z){for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)zoneMap[y*MW+x]=z}
-rect(1,1,58,42,Z.PCB);                           // the board
-for(let y=4;y<=38;y++)for(let x=10;x<=50;x++){zoneMap[y*MW+x]=0;kind[y*MW+x]=1}   // plastic body
 for(let x=0;x<MW;x++){kind[x]=2;kind[(MH-1)*MW+x]=2}
 for(let y=0;y<MH;y++){kind[y*MW]=2;kind[y*MW+MW-1]=2}
+let PINS,level=null;
+if(DIE){level=DIE.build({zoneMap,kind,Z,rect});PINS=level.pins}
+else{
+rect(1,1,58,42,Z.PCB);                           // the board
+for(let y=4;y<=38;y++)for(let x=10;x<=50;x++){zoneMap[y*MW+x]=0;kind[y*MW+x]=1}   // plastic body
 // pin pads
 rect(11,8,13,10,Z.PIN1); rect(11,16,14,18,Z.PIN2); rect(11,24,14,26,Z.PIN3); rect(11,32,14,34,Z.PIN4);
 rect(46,8,49,10,Z.PIN8); rect(46,16,49,18,Z.PIN7); rect(46,24,49,26,Z.PIN6); rect(46,32,49,34,Z.PIN5);
@@ -213,16 +233,17 @@ rect(23,32,30,34,Z.TRRS); rect(28,31,30,31,Z.TRRS);
 rect(34,26,34,28,Z.TRR); rect(35,26,37,28,Z.VIA2); rect(38,26,38,28,Z.TRR);
 rect(38,32,45,34,Z.CTRLT);
 // pin doors
-const PINS=[
+PINS=[
  {n:1,key:'PIN1',x:10,y:9, side:'L',name:'GND'},  {n:2,key:'PIN2',x:10,y:17,side:'L',name:'TRIG'},
  {n:3,key:'PIN3',x:10,y:25,side:'L',name:'OUT'},  {n:4,key:'PIN4',x:10,y:33,side:'L',name:'RESET'},
  {n:5,key:'PIN5',x:50,y:33,side:'R',name:'CTRL'}, {n:6,key:'PIN6',x:50,y:25,side:'R',name:'THRES'},
  {n:7,key:'PIN7',x:50,y:17,side:'R',name:'DISCH'},{n:8,key:'PIN8',x:50,y:9, side:'R',name:'VCC'}];
+}
 const groups=[], doors=[];
 PINS.forEach(p=>{
   const g={pin:p,open:0,cx:p.x+.5,cy:p.y+.5};groups.push(g);
   for(let d=-1;d<=1;d++){
-    const idx=(p.y+d)*MW+p.x; zoneMap[idx]=Z[p.key];
+    const idx=(p.side==='T'||p.side==='B')?p.y*MW+p.x+d:(p.y+d)*MW+p.x; zoneMap[idx]=Z[p.key];
     const center=d===0;
     doors.push({g,idx,tex:null,center}); doorId[idx]=doors.length-1;
   }
@@ -235,7 +256,7 @@ const FONT="'Segoe UI Symbol','Segoe UI',Arial,sans-serif";
 function makeWallTex(z){
   const [r,g,b]=z.rgb;
   const c3=(m,a=1)=>`rgba(${r*m|0},${g*m|0},${b*m|0},${a})`;
-  if(z.key==='R1'||z.key==='R2'||z.key==='R3'){      // inside a carbon resistor: 5k = green-black-red, gold tolerance
+  if(z.res){      // inside a carbon resistor: 5k = green-black-red, gold tolerance
     return canvasTex(64,64,q=>{
       const gr=q.createLinearGradient(0,0,0,64);
       gr.addColorStop(0,'#7d6238');gr.addColorStop(.3,'#dcb980');gr.addColorStop(.7,'#c9a36a');gr.addColorStop(1,'#684f2b');
@@ -345,16 +366,23 @@ const T_LED=canvasTex(48,64,g=>{
 });
 const sprites=[];
 function addSign(x,y,key,title,sub){
-  const z=zones[Z[key]];const blue=key==='PCB'||x<10||x>50||y<4||y>38;
+  const z=zones[Z[key]];const blue=key==='PCB'||zoneMap[(y|0)*MW+(x|0)]===Z.PCB;
   sprites.push({x,y,tex:makeSign(title||z.name,sub||z.sub,blue,z.col),w:1.3,h:.65,zc:.62,minSh:150});
 }
 const inside=(x)=>x;
-// outside pin signs
+/* where you stand just outside a pin's gate, and which way you face */
+function outside(p){
+  return p.side==='L'?[p.x-2,p.y+.5,0]:p.side==='R'?[p.x+3,p.y+.5,Math.PI]:
+         p.side==='T'?[p.x+.5,p.y-2,Math.PI/2]:[p.x+.5,p.y+3,-Math.PI/2];
+}
 PINS.forEach(p=>{
-  const left=p.side==='L',z=zones[Z[p.key]];
-  addSign(left?8.3:51.7,p.y+.5-2.2,p.key,`PIN ${p.n} · ${p.name}`,z.sub);
-  addSign(left?12.4:47.6,p.y-.5,p.key,null,null);
+  const z=zones[Z[p.key]],[ox,oy,a]=outside(p);
+  const sx=ox+Math.cos(a)*1.7-Math.sin(a)*2.2, sy=oy+Math.sin(a)*1.7+Math.cos(a)*2.2;
+  addSign(sx,sy,p.key,`PIN ${p.n} · ${p.name}`,z.sub);
+  if(!DIE)addSign(p.side==='L'?12.4:47.6,p.y-.5,p.key,null,null);
 });
+if(DIE){level.signs.forEach(q=>addSign(q[0],q[1],q[2]))}
+else{
 addSign(30,2.5,'PCB','NE555 TIMER · DIP-8','Pins are doors — go inside!');
 addSign(30,40.5,'PCB','OUTSIDE · THE PCB','Chip body is the black block');
 addSign(55,21,'PCB','TIP: PRESS 1–8','Jump outside any pin door');
@@ -367,13 +395,16 @@ addSign(40.5,12.5,'DISCH');addSign(16.5,32.5,'RSTQ');
 // traces
 addSign(26.5,17.5,'TRS');addSign(31.5,18.5,'TRQB');addSign(25.5,24.5,'TRQ');addSign(24.5,32.5,'TRRS');
 addSign(35.5,15.5,'VIA');addSign(35.5,26.5,'VIA2');addSign(41.5,32.5,'CTRLT');
+}
+if(!DIE){
 // PCB parts
 const comp=(x,y,t,w,h,zc)=>sprites.push({x,y,tex:t,w,h,zc});
 comp(4.5,14.5,T_RES,.95,.36,.18);comp(4.5,29.5,T_RES,.95,.36,.18);comp(54.8,5.5,T_RES,.95,.36,.18);comp(40,41,T_RES,.95,.36,.18);
 comp(55.5,28.5,T_CAP,.55,.8,.4);comp(3.5,38.5,T_CAP,.55,.8,.4);comp(20,2.8,T_CAP,.55,.8,.4);
 comp(55.5,38.5,T_LED,.4,.54,.27);
+}
 // electrons
-const PATHS=[
+const PATHS=DIE?level.paths.map(p=>({pts:p.pts,n:p.n,spd:p.spd,tex:makeOrb(p.rgb)})):[
  {pts:[[48.5,9.5],[12.5,9.5]],n:18,spd:2.6,tex:makeOrb('255,90,90')},
  {pts:[[48.5,33.5],[36.5,33.5],[36.5,10.5]],n:10,spd:2.2,tex:makeOrb('182,232,74')},
  {pts:[[30.5,25.5],[25.5,25.5],[11.8,25.5]],n:8,spd:2.4,tex:makeOrb('54,224,208')},
@@ -401,10 +432,27 @@ const joy={x:0,y:0};let touchRun=false;
 let px=6.5,py=9.5,ang=0,bobT=0,moving=0;
 const keys={};
 let started=false,showMap=true,showHelp=true;
-function teleport(n){
-  const p=PINS.find(q=>q.n===n);
-  if(p.side==='L'){px=8.0;ang=0}else{px=52.0;ang=Math.PI}
-  py=p.y+.5;
+function teleport(n){[px,py,ang]=outside(PINS.find(q=>q.n===n))}
+if(DIE)teleport(2);
+/* stand in the middle of a block, looking down its longest open run */
+function goTo(key){
+  if(!key||key==='PCB')return;
+  const zi=zones.findIndex(z=>z&&z.blk===key);if(zi<1)return;
+  const cells=[];for(let i=0;i<zoneMap.length;i++)if(zoneMap[i]===zi&&doorId[i]<0)cells.push([i%MW+.5,(i/MW|0)+.5]);
+  if(!cells.length)return;
+  const mx=cells.reduce((a,c)=>a+c[0],0)/cells.length,my=cells.reduce((a,c)=>a+c[1],0)/cells.length;
+  const free=cells.filter(c=>!blocked(c[0],c[1])),list=free.length?free:cells;
+  list.sort((a,b)=>Math.hypot(a[0]-mx,a[1]-my)-Math.hypot(b[0]-mx,b[1]-my));
+  [px,py]=list[0];
+  let best=-1;
+  for(let k=0;k<4;k++){const a=k*Math.PI/2;let d=0;while(d<40&&!blocked(px+Math.cos(a)*(d+.5),py+Math.sin(a)*(d+.5)))d+=.5;if(d>best){best=d;ang=a}}
+}
+/* reload into the other version, keeping you in the same functional block */
+function switchMode(){
+  const z=zoneMap[(py|0)*MW+(px|0)];let key=z?zones[z].blk:'PCB';
+  if(DIE){const to={R1:'R1',R2:'R2',R3:'R3'};key=to[key]||key}
+  else{const to={NODE23:'REF23',TRS:'CMPR',TRR:'CMPT',TRQ:'OUTS',TRQB:'DISCH',TRRS:'RSTQ',VIA:'REF23',VIA2:'REF23',CTRLT:'PIN5'};key=to[key]||key}
+  location.hash=(DIE?'block':'die')+(started?'@'+key:'');location.reload();
 }
 function blocked(x,y){
   const r=.25;
@@ -416,7 +464,7 @@ function blocked(x,y){
   return false;
 }
 function update(dt){
-  const run=keys.ShiftLeft||keys.ShiftRight||touchRun||Math.hypot(joy.x,joy.y)>.95, sp=run?5.4:3.3;
+  const run=keys.ShiftLeft||keys.ShiftRight||touchRun||Math.hypot(joy.x,joy.y)>.95, sp=(run?5.4:3.3)*(DIE?1.25:1);
   const turn=(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0)+(keys.KeyE?1:0)-(keys.KeyQ?1:0);
   ang+=turn*2.4*dt;
   const f=clamp(((keys.ArrowUp||keys.KeyW)?1:0)-((keys.ArrowDown||keys.KeyS)?1:0)-joy.y,-1,1);
@@ -481,7 +529,7 @@ function render(time){
     if(rdx<0){stX=-1;sdx=(px-mx)*ddx}else{stX=1;sdx=(mx+1-px)*ddx}
     if(rdy<0){stY=-1;sdy=(py-my)*ddy}else{stY=1;sdy=(my+1-py)*ddy}
     let side=0,perp=0,idx=0,dh=null;
-    for(let n=0;n<120;n++){
+    for(let n=0;n<300;n++){
       if(sdx<sdy){sdx+=ddx;mx+=stX;side=0}else{sdy+=ddy;my+=stY;side=1}
       idx=my*MW+mx;
       if(zoneMap[idx]===0)break;
@@ -572,7 +620,7 @@ function drawProbe(time){
 /* ====================================================================
    MINIMAP + HUD
 ==================================================================== */
-const mini=$('mini'),CS=4;mini.width=MW*CS;mini.height=MH*CS;
+const mini=$('mini'),CS=DIE?2:4;mini.width=MW*CS;mini.height=MH*CS;
 const mctx=mini.getContext('2d');
 const miniBase=mkCanvas(MW*CS,MH*CS);
 {
@@ -587,12 +635,12 @@ const miniBase=mkCanvas(MW*CS,MH*CS);
     g.fillRect(x*CS,y*CS,CS,CS);
   }
   g.fillStyle='#fff';g.font='bold 9px Arial';g.textAlign='center';g.textBaseline='middle';
-  PINS.forEach(p=>g.fillText(p.n,(p.side==='L'?p.x-2.5:p.x+3.5)*CS,(p.y+.5)*CS));
+  PINS.forEach(p=>{const [ox,oy]=outside(p);g.fillText(p.n,ox*CS,oy*CS)});
 }
 function drawMini(){
   mctx.drawImage(miniBase,0,0);
   const x=px*CS,y=py*CS;
-  mctx.fillStyle='#fff';mctx.beginPath();mctx.arc(x,y,3,0,7);mctx.fill();
+  mctx.fillStyle='#fff';mctx.beginPath();mctx.arc(x,y,3.5,0,7);mctx.fill();
   mctx.strokeStyle='#fff';mctx.lineWidth=2;mctx.beginPath();mctx.moveTo(x,y);mctx.lineTo(x+Math.cos(ang)*9,y+Math.sin(ang)*9);mctx.stroke();
 }
 const sign=$('sign'),sT=$('sT'),sS=$('sS'),descEl=$('desc'),whereEl=$('where'),compEl=$('compass'),toastEl=$('toast');
@@ -602,7 +650,7 @@ function setZone(z){
   sT.textContent=d.name;sS.textContent=d.sub;descEl.textContent=d.desc;
   document.documentElement.style.setProperty('--c',d.col);
   sign.classList.toggle('out',z===Z.PCB);
-  whereEl.innerHTML=z===Z.PCB?'LOCATION: <b>OUTSIDE CHIP</b>':'LOCATION: <b>INSIDE THE NE555</b>';
+  whereEl.innerHTML=z===Z.PCB?'LOCATION: <b>OUTSIDE CHIP</b>':(DIE?'LOCATION: <b>ON THE 555 DIE</b>':'LOCATION: <b>INSIDE THE NE555</b>');
 }
 function toast(a,b){
   toastEl.innerHTML=a+'<small>'+b+'</small>';toastEl.style.opacity=1;clearTimeout(toastTimer);
@@ -621,7 +669,7 @@ function hud(){
   }
   let deg=((Math.atan2(dirYof(),dirXof())*180/Math.PI)+90+360)%360;   // 0 = north
   const names=['N','NE','E','SE','S','SW','W','NW'];
-  compEl.innerHTML='HEADING <b>'+names[Math.round(deg/45)%8]+'</b> · pins 1-4 are on the WEST wall, 5-8 on the EAST';
+  compEl.innerHTML='HEADING <b>'+names[Math.round(deg/45)%8]+'</b>'+(DIE?' · press 1-8 to jump to a pin':' · pins 1-4 are on the WEST wall, 5-8 on the EAST');
   if(showMap)drawMini();
 }
 const dirXof=()=>Math.cos(ang),dirYof=()=>Math.sin(ang);
@@ -629,13 +677,15 @@ const dirXof=()=>Math.cos(ang),dirYof=()=>Math.sin(ang);
 /* ====================================================================
    INPUT + LOOP
 ==================================================================== */
-function start(){ if(started)return; started=true; $('start').style.display='none'; setZone(zoneMap[(py|0)*MW+(px|0)]); toast('SPAWNED OUTSIDE','facing PIN 1 · GND — walk into the gold gate'); }
+function start(){ if(started)return; started=true; $('start').style.display='none'; setZone(zoneMap[(py|0)*MW+(px|0)]); if(GOTO&&GOTO!=='PCB')toast(DIE?'REAL SILICON':'HOW IT WORKS',zones[zoneMap[(py|0)*MW+(px|0)]].name);
+  else toast('SPAWNED OUTSIDE',`facing PIN ${DIE?'2 · TRIG':'1 · GND'} — walk into the gold gate`); }
 addEventListener('keydown',e=>{
   if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();
   keys[e.code]=true;
-  if(!started){start();return}
+  if(!started){if(e.code==='KeyV')switchMode();else start();return}
   if(e.code==='KeyM'){showMap=!showMap;mini.style.display=showMap?'block':'none'}
   if(e.code==='KeyH'){showHelp=!showHelp;$('help').style.display=showHelp?'block':'none'}
+  if(e.code==='KeyV')switchMode();
   const m=/^Digit([1-8])$/.exec(e.code);if(m)teleport(+m[1]);
 });
 addEventListener('keyup',e=>{keys[e.code]=false});
@@ -676,6 +726,25 @@ function initTouch(){
   document.addEventListener('touchmove',e=>{if(started)e.preventDefault()},{passive:false});
 }
 if(isTouch)initTouch();
+
+/* ---- version switch ---- */
+$('bMode').textContent=DIE?'⇄ HOW IT WORKS':'⇄ REAL SILICON';
+$('bMode').addEventListener('click',e=>{e.target.blur();switchMode()});
+const mCur=$(DIE?'mDie':'mBlock'),mOther=$(DIE?'mBlock':'mDie');
+mCur.classList.add('on');
+mCur.addEventListener('click',start);
+mOther.addEventListener('click',e=>{e.stopPropagation();switchMode()});
+if(DIE){
+  const ps=document.querySelectorAll('#start .box > p');
+  ps[0].innerHTML='You are standing on the <b>bare silicon die</b> of a 555. The corridors are its metal wiring, and the rooms are its real transistors and resistors in roughly their true places and sizes. Wiring routes are simplified.';
+  ps[1].innerHTML='The gold gates lead to the <b>bond pads</b> for the 8 pins. You start outside, facing pin 2.';
+  ps[1].insertAdjacentHTML('afterend','<p class="credit">Layout follows Ken Shirriff\'s <a href="https://www.righto.com/2016/02/555-timer-teardown-inside-worlds-most.html" target="_blank" rel="noopener">555 die teardown</a>.</p>');
+  document.querySelector('#start table').style.display='none';
+  document.querySelector('#start h2').textContent='Real silicon: a walk across the 555 die';
+  const a=document.querySelector('#start .credit a');a.addEventListener('click',e=>e.stopPropagation());
+}
+goTo(GOTO);
+if(GOTO)start();
 
 let last=performance.now();
 function frame(now){
