@@ -127,6 +127,7 @@
 </div></div>
 
 <script src="die.js"></script>
+<script src="schematic.js"></script>
 <script>
 (()=>{
 'use strict';
@@ -647,6 +648,7 @@ const sign=$('sign'),sT=$('sT'),sS=$('sS'),descEl=$('desc'),whereEl=$('where'),c
 let curZone=-1,wasIn=false,toastTimer=0;
 function setZone(z){
   const d=zones[z];curZone=z;
+  if(DIE&&window.SCHEM)SCHEM.set(d.key,d.name);
   sT.textContent=d.name;sS.textContent=d.sub;descEl.textContent=d.desc;
   document.documentElement.style.setProperty('--c',d.col);
   sign.classList.toggle('out',z===Z.PCB);
@@ -743,6 +745,7 @@ if(DIE){
   document.querySelector('#start h2').textContent='Real silicon: a walk across the 555 die';
   const a=document.querySelector('#start .credit a');a.addEventListener('click',e=>e.stopPropagation());
 }
+if(DIE&&window.SCHEM){SCHEM.enable();document.querySelector('#help').insertAdjacentHTML('beforeend','<br><kbd>C</kbd> schematic: small / large / off')}
 goTo(GOTO);
 if(GOTO)start();
 
