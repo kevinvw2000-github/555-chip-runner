@@ -6,32 +6,56 @@
 const W=1150,H=680,OX=60,OY=80;          // drawing coordinates run x 60..1210, y 80..760
 const parts={};                          // key -> list of [x,y,rx,ry] to circle
 
-/* wires per die net: each entry is a polyline */
-const NETS={
- NVCC:['135,136 1095,136','207,136 207,153','311,136 311,152','447,136 447,152','498,136 498,152','604,136 604,152',
-       '725,136 725,237','845,136 845,237','897,136 897,151','938,136 938,205','1095,136 1095,242'],
- NCOMP:['207,201 207,237','311,200 311,217','280,237 280,217 343,217 343,237','447,200 447,237','228,261 260,261',
-       '244,261 244,301 208,301','363,261 426,261','395,261 395,292 446,292','208,285 208,378','208,360 244,360 244,418',
-       '446,285 446,360 296,360 296,418','344,360 344,378','208,426 208,442 224,442','344,426 344,442 316,442',
-       '244,466 244,485 296,485 296,466','271,485 271,636','343,285 343,318','280,285 280,301 762,301 762,427'],
- NTHRES:['135,402 188,402'],
- NDIV23:['604,200 604,426','604,224 671,224 671,100','604,402 364,402'],
- NDIV13:['604,474 604,636','604,513 573,513'],
- NTRIG:['135,517 364,517'],
- NTOUT:['498,200 498,237','498,285 498,433','474,446 474,433 516,433 516,446','384,493 384,470 454,470','553,489 553,470 536,470',
-       '474,494 474,636','474,621 678,621','516,494 516,636','516,543 553,543 553,537'],
- NFF:['518,261 825,261','725,285 725,296 657,296','657,261 657,323','657,371 657,445','657,469 657,519',
-       '657,495 737,495 765,543 825,543','845,285 845,519','762,427 776,427','828,427 878,427',
-       '762,427 762,495 710,543 697,543','698,543 698,597'],
- NRST:['135,595 222,595','242,571 242,554 638,554 638,402 657,402'],
- NDRV:['242,619 242,732 897,732 897,569','242,662 238,662','897,199 897,403','897,229 918,229',
-       '938,253 938,266 1075,266','938,266 938,308 988,308','1040,308 1095,308','897,360 988,360','1008,360 1095,360',
-       '898,451 898,521','898,479 992,479','1044,479 1075,479','971,479 971,521'],
- NOUT:['1095,290 1095,455','1095,390 1172,390'],
- NDIS:['135,620 202,620 202,638'],
- NGND:['135,705 845,705','271,684 271,705','384,541 384,705','474,684 474,705','516,684 516,705','604,684 604,705',
-       '657,567 657,705','698,645 698,705','845,567 845,705','202,686 202,705','971,569 971,590','1095,503 1095,590'],
+/* each real electrical connection: [parts it joins, wires to draw] */
+const NODES={
+ VCC:['PIN8 R1 R2 R3 R4 R7 R12 Q19 Q22',['135,136 1095,136','207,136 207,153','311,136 311,152','447,136 447,152','498,136 498,152','604,136 604,152',
+      '725,136 725,237','845,136 845,237','897,136 897,151','938,136 938,205','1095,136 1095,242']],
+ R1Q5:['R1 Q5',['207,201 207,237']],
+ R2Q6:['R2 Q6 Q7',['311,200 311,217','280,237 280,217 343,217 343,237']],
+ R3Q8:['R3 Q8',['447,200 447,237']],
+ COMPA:['Q5 Q6 Q1 Q2',['228,261 260,261','244,261 244,301 208,301','208,285 208,378','208,360 244,360 244,418']],
+ COMPB:['Q7 Q8 Q3 Q4',['363,261 426,261','395,261 395,292 446,292','446,285 446,360 296,360 296,418','344,360 344,378']],
+ D12:['Q1 Q2',['208,426 208,442 224,442']],
+ D43:['Q4 Q3',['344,426 344,442 316,442']],
+ TAIL:['Q2 Q3 R5',['244,466 244,485 296,485 296,466','271,485 271,636']],
+ COUT:['Q6 R11 Q16 Q15',['280,285 280,301 762,301 762,427','762,427 776,427','762,427 762,495 710,543 697,543','698,543 698,597']],
+ THRES:['PIN6 Q1',['135,402 188,402']],
+ TRIG:['PIN2 Q10',['135,517 364,517']],
+ CTRL:['R7 R8 PIN5 Q4',['604,200 604,426','604,224 671,224 671,100','604,402 364,402']],
+ THIRD:['R8 R9 Q13',['604,474 604,636','604,513 573,513']],
+ R4Q9:['R4 Q9',['498,200 498,237']],
+ TTAIL:['Q9 Q11 Q12',['498,285 498,433','474,446 474,433 516,433 516,446']],
+ Q10Q11:['Q10 Q11',['384,493 384,470 454,470']],
+ Q13Q12:['Q13 Q12',['553,489 553,470 536,470']],
+ TOUT:['Q11 R6 Q15',['474,494 474,636','474,621 678,621']],
+ Q12Q13:['Q12 Q13',['516,494 516,636','516,543 553,543 553,537']],
+ BIAS:['Q9 Q19 R10',['518,261 825,261','725,285 725,296 657,296','657,261 657,323']],
+ RESETLINE:['R10 Q18 Q25',['657,371 657,445','242,571 242,554 638,554 638,402 657,402']],
+ DIODE:['Q18 Q16 Q17',['657,469 657,519','657,495 737,495 765,543 825,543']],
+ FFOUT:['Q19 Q17 R11 Q20',['845,285 845,519','828,427 878,427']],
+ Q21BASE:['R12 Q21 Q20 Q23',['897,199 897,403','897,229 918,229','897,360 988,360']],
+ Q22BASE:['Q21 R13 Q22',['938,253 938,266 1075,266','938,266 938,308 988,308']],
+ OUT:['PIN3 Q22 R13 Q23 Q24',['1095,290 1095,455','1095,390 1172,390','1040,308 1095,308','1008,360 1095,360']],
+ DRIVE:['Q20 R14 R15 R16',['898,451 898,521','898,479 992,479','971,479 971,521']],
+ Q24BASE:['R14 Q24',['1044,479 1075,479']],
+ Q14BASE:['R16 Q14 Q25',['242,619 242,732 897,732 897,569','242,662 238,662']],
+ RESET:['PIN4 Q25',['135,595 222,595']],
+ DISCH:['PIN7 Q14',['135,620 202,620 202,638']],
+ GND:['PIN1 R5 Q10 R6 R9 Q16 Q15 Q17 Q14 R15 Q24 Q7',['135,705 845,705','271,684 271,705','384,541 384,705','474,684 474,705','516,684 516,705','604,684 604,705',
+      '657,567 657,705','698,645 698,705','845,567 845,705','202,686 202,705','971,569 971,590','1095,503 1095,590','343,285 343,318']],
 };
+/* die corridor groups that really are a single supply or pin line */
+const RAIL={NGND:'GND',NVCC:'VCC',NTRIG:'TRIG',NTHRES:'THRES',NDIV23:'CTRL',NDIV13:'THIRD',NOUT:'OUT',NDIS:'DISCH',NRST:'RESET'};
+/* which real connection does the corridor between parts a and b stand for?  null = none */
+function nodeFor(link){
+  if(!link)return null;
+  const [net,a,b]=link,has=(n,p)=>NODES[n][0].split(' ').includes(p),rail=RAIL[net];
+  /* ground and supply only light up in their own corridors; a ground corridor lights nothing else */
+  const fits=n=>(n!=='GND'&&n!=='VCC'||n===rail)&&(net!=='NGND'||n==='GND');
+  if(a&&b){const hit=Object.keys(NODES).find(n=>fits(n)&&has(n,a)&&has(n,b));if(hit)return hit}
+  if(rail&&(!a&&!b||[a,b].some(p=>p&&p.startsWith('PIN')&&has(rail,p))))return rail;
+  return null;
+}
 const PINS={PIN1:[135,705,'1 GND'],PIN2:[135,517,'2 TRIG'],PIN3:[1172,390,'3 OUT'],PIN4:[135,595,'4 RESET'],
   PIN5:[671,100,'5 CTRL'],PIN6:[135,402,'6 THRES'],PIN7:[135,620,'7 DISCH'],PIN8:[135,136,'8 VCC']};
 const SECTIONS=[
@@ -53,13 +77,14 @@ const INK='#dfe7ef';
 g.fillStyle='#07131a';g.fillRect(OX,OY,W,H);
 SECTIONS.forEach(([name,col,tx,ty,pts])=>{path(g,pts);g.closePath();g.setLineDash([6,6]);g.strokeStyle=col;g.lineWidth=2.5;g.stroke();g.setLineDash([]);text(name,tx,ty,col,16,'center')});
 g.strokeStyle='#8fa6b8';g.lineWidth=2.5;g.lineJoin='round';
-for(const k in NETS)NETS[k].forEach(w=>{path(g,w);g.stroke()});
+for(const k in NODES)NODES[k][1].forEach(w=>{path(g,w);g.stroke()});
 
 /* junction dots: wherever one wire of a net ends partway along another */
 g.fillStyle='#8fa6b8';
-for(const k in NETS){
-  const segs=[];NETS[k].forEach(w=>{const p=w.split(' ').map(q=>q.split(',').map(Number));for(let i=1;i<p.length;i++)segs.push([p[i-1],p[i],w])});
-  NETS[k].forEach(w=>{const p=w.split(' ').map(q=>q.split(',').map(Number));
+for(const k in NODES){
+  const wires=NODES[k][1],pts=w=>w.split(' ').map(q=>q.split(',').map(Number)),segs=[];
+  wires.forEach(w=>{const p=pts(w);for(let i=1;i<p.length;i++)segs.push([p[i-1],p[i],w])});
+  wires.forEach(w=>{const p=pts(w);
     [p[0],p[p.length-1]].forEach(([x,y])=>{
       if(segs.some(([a,b,o])=>o!==w&&((a[0]===b[0]&&x===a[0]&&y>Math.min(a[1],b[1])&&y<Math.max(a[1],b[1]))||(a[1]===b[1]&&y===a[1]&&x>Math.min(a[0],b[0])&&x<Math.max(a[0],b[0]))))){g.beginPath();g.arc(x,y,4.5,0,7);g.fill()}});
   });
@@ -128,7 +153,7 @@ const box=document.createElement('div');box.id='schem';
 const cap=document.createElement('div');cap.className='cap';const capName=document.createElement('span'),capHint=document.createElement('span');cap.append(capName,capHint);
 const view=document.createElement('canvas');view.width=W;view.height=H;box.append(cap,view);
 const v=view.getContext('2d');
-let key='PCB',name='',state=0;                 // 0 small, 1 large, 2 hidden
+let key='PCB',name='',node=null,last=null,state=0;                 // 0 small, 1 large, 2 hidden
 const touch=()=>document.body.classList.contains('touch')||matchMedia('(max-width:700px)').matches;
 
 function paint(){
@@ -136,7 +161,10 @@ function paint(){
   const pulse=.5+.5*Math.sin(performance.now()/220);
   v.setTransform(1,0,0,1,0,0);v.drawImage(base,0,0);v.translate(-OX,-OY);
   v.lineJoin='round';v.lineCap='round';
-  if(NETS[key]){v.strokeStyle='#ffe14d';v.lineWidth=7+pulse*4;NETS[key].forEach(w=>{path(v,w);v.stroke()})}
+  if(node){v.strokeStyle='#ffe14d';v.lineWidth=6+pulse*3;NODES[node][1].forEach(w=>{path(v,w);v.stroke()})}
+  if(!parts[key]&&last)(parts[last.key]||[]).forEach(([x,y,rx,ry])=>{          // faint ring: the part you just left
+    v.strokeStyle='rgba(255,225,77,.55)';v.lineWidth=3;v.setLineDash([7,6]);v.beginPath();v.ellipse(x,y,rx+4,ry+4,0,0,7);v.stroke();v.setLineDash([]);
+  });
   (parts[key]||[]).forEach(([x,y,rx,ry])=>{
     v.fillStyle=`rgba(255,225,77,${.22+pulse*.2})`;v.strokeStyle='#ffe14d';v.lineWidth=5;
     v.beginPath();v.ellipse(x,y,rx+pulse*5,ry+pulse*5,0,0,7);v.fill();v.stroke();
@@ -144,8 +172,7 @@ function paint(){
   });
 }
 function caption(){
-  const found=NETS[key]||parts[key];
-  capName.textContent=found?'● YOU ARE HERE: '+name:'● OUTSIDE THE DIE';
+  capName.textContent=key==='PCB'?'● OUTSIDE THE DIE':parts[key]?'● YOU ARE HERE: '+name:'● '+(node?'ON A WIRE':'PASSAGE')+(last?' · last part: '+last.key:'');
   capHint.textContent=touch()?'tap to close':state===1?'C or click: hide':'C or click: enlarge';
 }
 function show(s){state=s;box.classList.toggle('big',s===1);box.classList.toggle('off',s===2);caption();paint()}
@@ -160,7 +187,12 @@ window.SCHEM={
     const bar=document.getElementById('tbtns');if(bar)bar.prepend(b);
     setInterval(paint,80);caption();paint();
   },
-  set(k,n){key=k;name=n;caption();paint()},
-  has:k=>!!(NETS[k]||parts[k])
+  set(k,n,link){
+    key=k;name=n;
+    if(parts[k])last={key:k};else if(k==='PCB')last=null;
+    node=parts[k]||k==='PCB'?null:nodeFor(link);
+    caption();paint();
+  },
+  nodeFor,NODES
 };
 })();

@@ -212,7 +212,7 @@ function build(api){
   /* stamp a 2x2 brush along a horizontal-then-vertical run */
   const dot=(x,y,z)=>{
     const cx=Math.min(OX+DW-2,Math.max(OX+1,Math.round(x))),cy=Math.min(OY+DH-2,Math.max(OY+1,Math.round(y)));
-    for(let j=-1;j<=0;j++)for(let i=-1;i<=0;i++)set(cx+i,cy+j,z);
+    for(let j=-1;j<=0;j++)for(let i=-1;i<=0;i++){set(cx+i,cy+j,z);linkMap[(cy+j)*MW+cx+i]=link}
   };
   const run=(a,b,z)=>{
     const x0=Math.round(gx(a[0])),y0=Math.round(gy(a[1])),x1=Math.round(gx(b[0])),y1=Math.round(gy(b[1]));
@@ -226,10 +226,22 @@ function build(api){
   };
   const at=p=>typeof p==='string'?centre(p):p;
   const signs=[];
+  const linkMap=new Uint16Array(MW*MH),links=[null];   // which connection each wiring cell belongs to
+  let link=0;
   /* wiring first, parts on top */
   for(const k in NETS){
-    NETS[k][5].forEach(route=>{for(let i=1;i<route.length;i++)run(at(route[i-1]),at(route[i]),Z[k])});
+    NETS[k][5].forEach(route=>{
+      let from=typeof route[0]==='string'?route[0]:null,begin=1;
+      for(let e=1;e<route.length;e++){
+        if(e<route.length-1&&typeof route[e]!=='string')continue;     // a hop ends at the next named part
+        const to=typeof route[e]==='string'?route[e]:null;
+        link=links.push([k,from,to])-1;
+        for(let i=begin;i<=e;i++)run(at(route[i-1]),at(route[i]),Z[k]);
+        from=to;begin=e+1;
+      }
+    });
   }
+  link=0;
   for(const id in STRIP){const s=STRIP[id];for(let i=1;i<s.length;i++)run(s[i-1],s[i],Z[id])}
   for(const id in BOX){
     const b=BOX[id];
@@ -269,7 +281,7 @@ function build(api){
     pts.map(at).forEach((p,i)=>{const q=[gx(p[0]),gy(p[1])];if(i)out.push([q[0],out[out.length-1][1]]);out.push(q)});
     return{pts:out,n,spd,rgb:col};
   };
-  return{pins,signs,comps:[],paths:[
+  return{pins,signs,linkMap,links,comps:[],paths:[
     path(NETS.NVCC[5][1],40,3,'255,90,90'),
     path(NETS.NOUT[5][0],14,3,'54,224,208'),
     path(NETS.NDIV13[5][0],24,2.6,'127,178,255'),

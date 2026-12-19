@@ -648,7 +648,6 @@ const sign=$('sign'),sT=$('sT'),sS=$('sS'),descEl=$('desc'),whereEl=$('where'),c
 let curZone=-1,wasIn=false,toastTimer=0;
 function setZone(z){
   const d=zones[z];curZone=z;
-  if(DIE&&window.SCHEM)SCHEM.set(d.key,d.name);
   sT.textContent=d.name;sS.textContent=d.sub;descEl.textContent=d.desc;
   document.documentElement.style.setProperty('--c',d.col);
   sign.classList.toggle('out',z===Z.PCB);
@@ -658,8 +657,13 @@ function toast(a,b){
   toastEl.innerHTML=a+'<small>'+b+'</small>';toastEl.style.opacity=1;clearTimeout(toastTimer);
   toastTimer=setTimeout(()=>toastEl.style.opacity=0,1900);
 }
+let schemSig='';
 function hud(){
   const z=zoneMap[(py|0)*MW+(px|0)];
+  if(DIE&&window.SCHEM&&z){                                // follow the exact stretch of wiring underfoot
+    const l=level.linkMap[(py|0)*MW+(px|0)],sig=z+'/'+l;
+    if(sig!==schemSig){schemSig=sig;SCHEM.set(zones[z].key,zones[z].name,level.links[l])}
+  }
   if(z&&z!==curZone){
     setZone(z);
     const isIn=z!==Z.PCB;
